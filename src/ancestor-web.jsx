@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronDown, Minus, Plus, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Plus, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -16,8 +16,8 @@ const MIN_ZOOM = 0.06;
 const MAX_ZOOM = 12;
 const GENERATION_OPTIONS = [0, 3, 5, 7, 10];
 const TIMELINE_YEAR_WIDTH = 18;
-const TIMELINE_ROW_HEIGHT = 62;
-const TIMELINE_GROUP_GAP = 28;
+const TIMELINE_EVENT_CARD_HEIGHT = 58;
+const TIMELINE_LANE_GAP = 82;
 const TIMELINE_INITIAL_SCALE = 1.3;
 const STYLE_PRESETS = [
   { id: "heritage", label: "Heritage" },
@@ -71,6 +71,45 @@ function fullName(person) {
     .filter(Boolean)
     .map(cleanName)
     .join(" ");
+}
+
+function timelineName(person) {
+  const first = cleanName(person.first_name);
+  const middle = cleanName(person.middle_name);
+  const last = cleanName(person.last_name || person.married_name);
+  const suffix = cleanName(person.suffix);
+  return [first, middle ? `${middle.charAt(0)}.` : "", last, suffix].filter(Boolean).join(" ");
+}
+
+function getTimelineDate(yearValue, monthValue, dayValue) {
+  const year = Number(yearValue);
+  if (!Number.isInteger(year) || year <= 0) return null;
+  const monthNumber = Number(monthValue);
+  const dayNumber = Number(dayValue);
+  const month = Number.isInteger(monthNumber) && monthNumber >= 1 && monthNumber <= 12 ? monthNumber : null;
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const day = month && Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= daysInMonth[month - 1]
+    ? dayNumber
+    : null;
+  return { year, month, day };
+}
+
+function timelineDatePosition(date) {
+  if (!date.month) return date.year + 0.5;
+  const monthStarts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  const leapYear = date.year % 4 === 0 && (date.year % 100 !== 0 || date.year % 400 === 0);
+  const monthDays = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const monthCenterDay = Math.ceil((monthDays[date.month - 1] + 1) / 2);
+  const dayOfYear = monthStarts[date.month - 1] + (date.day || monthCenterDay) - 1 + (leapYear && date.month > 2 ? 1 : 0);
+  return date.year + dayOfYear / (leapYear ? 366 : 365);
+}
+
+function formatTimelineDate(date) {
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  if (date.month && date.day) return `${monthNames[date.month - 1]} ${date.day}, ${date.year}`;
+  if (date.month) return `${monthNames[date.month - 1]} ${date.year}`;
+  return String(date.year);
 }
 
 function birthOrder(a, b) {
@@ -560,96 +599,94 @@ function buildTimeline(root, peopleById, marriages) {
     }
   });
 
-  const eventsByPerson = new Map([...peopleByGeneration.keys()].map((id) => [id, []]));
-  function addEvent(personId, event) {
-    const events = eventsByPerson.get(personId);
-    if (events) events.push(event);
-  }
-  function validYear(value) {
-    const year = Number(value);
-    return Number.isInteger(year) && year > 0 ? year : null;
+  const includedPeople = new Set(peopleByGeneration.keys());
+  const events = [];
+  function addPersonalEvent(person, type, date) {
+    if (!date) return;
+    const name = timelineName(person);
+    events.push({
+      key: `${type}-${person.id}`,
+      type,
+      date,
+      position: timelineDatePosition(date),
+      title: type === "birth" ? `${name} was born` : `${name} died`,
+      person,
+      people: [person.id],
+      focusEvent: person.id === root.id,
+    });
   }
 
   peopleByGeneration.forEach(({ person }) => {
-    const birthYear = validYear(person.birth_year);
-    const deathYear = validYear(person.death_year);
-    if (birthYear) addEvent(person.id, { key: `birth-${person.id}`, type: "birth", year: birthYear, label: `Born ${birthYear}` });
-    if (deathYear) addEvent(person.id, { key: `death-${person.id}`, type: "death", year: deathYear, label: `Died ${deathYear}` });
+    addPersonalEvent(person, "birth", getTimelineDate(person.birth_year, person.birth_month, person.birth_day));
+    addPersonalEvent(person, "death", getTimelineDate(person.death_year, person.death_month, person.death_day));
   });
 
   marriages.forEach((marriage, index) => {
-    const year = validYear(marriage.year);
-    if (!year) return;
-    const partnerIds = [marriage.husband, marriage.wife].filter(Boolean);
-    for (const personId of new Set(partnerIds)) {
-      const spouseId = partnerIds.find((id) => id !== personId);
-      const spouse = spouseId ? peopleById.get(spouseId) : null;
-      const spouseName = spouse ? fullName(spouse) : "";
-      addEvent(personId, {
-        key: `marriage-${index}-${personId}`,
-        type: "marriage",
-        year,
-        label: `Married ${year}`,
-        description: spouseName ? `Married ${spouseName} · ${year}` : `Marriage · ${year}`,
-      });
-    }
+    const date = getTimelineDate(marriage.year, marriage.month, marriage.day);
+    const partnerIds = [...new Set([marriage.wife, marriage.husband].filter(Boolean))];
+    const relativeIds = partnerIds.filter((id) => includedPeople.has(id));
+    if (!date || !relativeIds.length) return;
+    const names = partnerIds.map((id) => peopleById.get(id)).filter(Boolean).map(timelineName);
+    const couple = names.length > 1 ? names.join(" and ") : `${names[0] || "A relative"} and their partner`;
+    events.push({
+      key: `marriage-${index}-${partnerIds.join("-")}`,
+      type: "marriage",
+      date,
+      position: timelineDatePosition(date),
+      title: `${couple} got married`,
+      person: peopleById.get(relativeIds[0]),
+      people: relativeIds,
+      focusEvent: relativeIds.includes(root.id),
+    });
   });
 
-  const allYears = [...eventsByPerson.values()].flat().map((event) => event.year);
-  const rootBirthYear = validYear(root.birth_year);
-  const rootDeathYear = validYear(root.death_year);
-  const rootEvents = eventsByPerson.get(root.id).sort((a, b) => a.year - b.year);
-  const focusYear = rootBirthYear && rootDeathYear
-    ? Math.round((rootBirthYear + rootDeathYear) / 2)
-    : rootBirthYear || rootDeathYear || rootEvents[0]?.year || new Date().getFullYear();
-  const minYear = allYears.length ? Math.min(...allYears, focusYear) : focusYear - 50;
-  const maxYear = allYears.length ? Math.max(...allYears, focusYear) : focusYear + 50;
+  const rootBirth = getTimelineDate(root.birth_year, root.birth_month, root.birth_day);
+  const rootDeath = getTimelineDate(root.death_year, root.death_month, root.death_day);
+  const rootEvents = events.filter((event) => event.people.includes(root.id));
+  const focusPosition = rootBirth && rootDeath
+    ? (timelineDatePosition(rootBirth) + timelineDatePosition(rootDeath)) / 2
+    : rootBirth
+      ? timelineDatePosition(rootBirth)
+      : rootDeath
+        ? timelineDatePosition(rootDeath)
+        : rootEvents[0]?.position || new Date().getFullYear() + 0.5;
+  const focusYear = Math.floor(focusPosition);
+  const eventYears = events.map((event) => event.date.year);
+  const minYear = eventYears.length ? Math.min(...eventYears, focusYear) : focusYear - 50;
+  const maxYear = eventYears.length ? Math.max(...eventYears, focusYear) : focusYear + 50;
 
-  const generationValues = [...new Set([...peopleByGeneration.values()].map(({ generation }) => generation))]
-    .sort((a, b) => a - b);
-  const rows = [];
-  const groups = [];
-  let y = 62;
-  for (const generation of generationValues) {
-    const generationPeople = [...peopleByGeneration.values()]
-      .filter((entry) => entry.generation === generation)
-      .sort((a, b) => birthOrder(a.person, b.person));
-    const startY = y;
-    for (const entry of generationPeople) {
-      const events = eventsByPerson.get(entry.person.id).sort((a, b) => (
-        a.year - b.year || ["birth", "marriage", "death"].indexOf(a.type) - ["birth", "marriage", "death"].indexOf(b.type)
-      ));
-      rows.push({
-        ...entry,
-        events,
-        y,
-        labelX: events.length ? events[0].year * TIMELINE_YEAR_WIDTH - 130 : focusYear * TIMELINE_YEAR_WIDTH - 130,
-      });
-      y += TIMELINE_ROW_HEIGHT;
-    }
-    const generationEventYears = generationPeople.flatMap(({ person }) => (
-      eventsByPerson.get(person.id).map((event) => event.year)
-    ));
-    groups.push({
-      generation,
-      y: (startY + y - TIMELINE_ROW_HEIGHT) / 2,
-      labelX: (generationEventYears.length ? Math.min(...generationEventYears) : focusYear)
-        * TIMELINE_YEAR_WIDTH - 160,
-    });
-    y += TIMELINE_GROUP_GAP;
-  }
+  events.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
+  const laneEnds = [];
+  events.forEach((event) => {
+    event.cardWidth = Math.min(440, Math.max(190, event.title.length * 5.8 + 72));
+    const left = event.position * TIMELINE_YEAR_WIDTH - event.cardWidth / 2 - 14;
+    let lane = laneEnds.findIndex((end) => left >= end);
+    if (lane < 0) lane = laneEnds.length;
+    laneEnds[lane] = event.position * TIMELINE_YEAR_WIDTH + event.cardWidth / 2 + 14;
+    event.lane = lane;
+  });
 
-  const focusRow = rows.find((row) => row.person.id === root.id);
+  const upperLaneCount = Math.ceil(laneEnds.length / 2);
+  const lowerLaneCount = Math.floor(laneEnds.length / 2);
+  const axisY = 58 + upperLaneCount * TIMELINE_LANE_GAP + TIMELINE_EVENT_CARD_HEIGHT / 2 + 20;
+  const height = axisY + lowerLaneCount * TIMELINE_LANE_GAP + TIMELINE_EVENT_CARD_HEIGHT / 2 + 28;
+  events.forEach((event) => {
+    const laneDistance = Math.floor(event.lane / 2) + 1;
+    event.side = event.lane % 2 === 0 ? "above" : "below";
+    event.x = event.position * TIMELINE_YEAR_WIDTH;
+    event.y = axisY + (event.side === "above" ? -1 : 1) * laneDistance * TIMELINE_LANE_GAP;
+  });
+
   return {
-    rows,
-    groups,
+    events,
+    axisY,
     width: (maxYear - minYear + 30) * TIMELINE_YEAR_WIDTH,
-    height: y,
+    height,
     minYear,
     maxYear,
     focusYear,
-    focusX: focusYear * TIMELINE_YEAR_WIDTH,
-    focusY: focusRow?.y || y / 2,
+    focusX: focusPosition * TIMELINE_YEAR_WIDTH,
+    focusY: axisY,
     peopleCount: peopleByGeneration.size,
   };
 }
@@ -810,6 +847,15 @@ function BoundaryArrow({ node, direction, onCenter }) {
   );
 }
 
+function WeddingRingsIcon({ className, x, y }) {
+  return (
+    <svg className={className} x={x} y={y} width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="9" cy="13" r="6" />
+      <circle cx="15" cy="13" r="6" />
+    </svg>
+  );
+}
+
 function TimelineChart({ chart, selectedYear, onOpen }) {
   const firstGridYear = Math.ceil(chart.minYear / 10) * 10;
   const yearLines = [];
@@ -827,87 +873,84 @@ function TimelineChart({ chart, selectedYear, onOpen }) {
           className={`ancestor-timeline-grid${year % 50 === 0 ? " ancestor-timeline-grid--major" : ""}`}
           x1={year * TIMELINE_YEAR_WIDTH}
           x2={year * TIMELINE_YEAR_WIDTH}
-          y1="42"
+          y1="0"
           y2={chart.height}
         />
       ))}
       <line
         className="ancestor-timeline-cursor"
-        x1={selectedYear * TIMELINE_YEAR_WIDTH}
-        x2={selectedYear * TIMELINE_YEAR_WIDTH}
-        y1="42"
+        x1={(selectedYear + 0.5) * TIMELINE_YEAR_WIDTH}
+        x2={(selectedYear + 0.5) * TIMELINE_YEAR_WIDTH}
+        y1="0"
         y2={chart.height}
       />
-      {chart.groups.map((group) => (
-        <text
-          key={`timeline-generation-${group.generation}`}
-          className="ancestor-timeline-generation"
-          x={group.labelX}
-          y={group.y + 3}
-        >
-          {group.generation === 0
-            ? "FOCUS"
-            : group.generation < 0
-              ? `${Math.abs(group.generation)} GEN BACK`
-              : `${group.generation} GEN DOWN`}
-        </text>
+      <line className="ancestor-timeline-axis-line" x1={startX} x2={endX} y1={chart.axisY} y2={chart.axisY} />
+      {chart.events.map((event) => (
+        <g key={`timeline-connector-${event.key}`}>
+          <line
+            className="ancestor-timeline-event-connector"
+            x1={event.x}
+            x2={event.x}
+            y1={chart.axisY}
+            y2={event.y + (event.side === "above" ? 1 : -1) * (TIMELINE_EVENT_CARD_HEIGHT / 2)}
+          />
+          <circle
+            className={`ancestor-timeline-axis-marker ancestor-timeline-axis-marker--${event.type}`}
+            cx={event.x}
+            cy={chart.axisY}
+            r="5"
+          />
+        </g>
       ))}
-      {chart.rows.map((row) => {
-        const eventYears = row.events.map((event) => event.year);
-        const firstEventX = eventYears.length ? Math.min(...eventYears) * TIMELINE_YEAR_WIDTH : null;
-        const lastEventX = eventYears.length ? Math.max(...eventYears) * TIMELINE_YEAR_WIDTH : null;
-
+      {chart.events.map((event) => {
+        const iconX = -event.cardWidth / 2 + 25;
+        const textX = -event.cardWidth / 2 + 48;
+        const titleLength = Math.min(event.title.length * 5.2, event.cardWidth - 58);
+        const eventDate = formatTimelineDate(event.date);
         return (
           <g
-            key={`timeline-person-${row.person.id}`}
-            className={`ancestor-timeline-person${row.generation === 0 ? " ancestor-timeline-person--focus" : ""}`}
+            key={event.key}
+            className={`ancestor-timeline-event ancestor-timeline-event--${event.type}${event.focusEvent ? " ancestor-timeline-event--focus" : ""}`}
+            transform={`translate(${event.x} ${event.y})`}
+            role="button"
+            tabIndex={0}
+            aria-label={`${eventDate}: ${event.title}`}
+            onClick={() => onOpen(event.person)}
+            onKeyDown={(keyboardEvent) => {
+              if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
+                keyboardEvent.preventDefault();
+                onOpen(event.person);
+              }
+            }}
           >
-            <line
-              className="ancestor-timeline-track"
-              x1={startX}
-              x2={endX}
-              y1={row.y}
-              y2={row.y}
+            <rect
+              className="ancestor-timeline-event__card"
+              x={-event.cardWidth / 2}
+              y={-TIMELINE_EVENT_CARD_HEIGHT / 2}
+              width={event.cardWidth}
+              height={TIMELINE_EVENT_CARD_HEIGHT}
+              rx="8"
             />
-            {firstEventX !== null && lastEventX > firstEventX && (
-              <line
-                className="ancestor-timeline-life"
-                x1={firstEventX}
-                x2={lastEventX}
-                y1={row.y}
-                y2={row.y}
+            {event.type === "birth" && <Baby className="ancestor-timeline-event__icon" x={iconX - 10} y="-10" size={20} aria-hidden="true" />}
+            {event.type === "death" && <Cross className="ancestor-timeline-event__icon" x={iconX - 10} y="-10" size={20} aria-hidden="true" />}
+            {event.type === "marriage" && (
+              <WeddingRingsIcon
+                className="ancestor-timeline-event__icon ancestor-timeline-event__icon--rings"
+                x={iconX - 12}
+                y="-12"
               />
             )}
-            <text className="ancestor-timeline-name" x={row.labelX} y={row.y - 12} textAnchor="end">
-              {fullName(row.person)}
+            <text
+              className="ancestor-timeline-event__title"
+              x={textX}
+              y="-3"
+              textLength={titleLength}
+              lengthAdjust="spacingAndGlyphs"
+            >
+              {event.title}
             </text>
-            {row.events.length ? row.events.map((event) => (
-              <g
-                key={event.key}
-                className={`ancestor-timeline-event ancestor-timeline-event--${event.type}`}
-                transform={`translate(${event.year * TIMELINE_YEAR_WIDTH} ${row.y})`}
-                role="button"
-                tabIndex={0}
-                aria-label={`${fullName(row.person)}: ${event.description || event.label}`}
-                onClick={() => onOpen(row.person)}
-                onKeyDown={(keyboardEvent) => {
-                  if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
-                    keyboardEvent.preventDefault();
-                    onOpen(row.person);
-                  }
-                }}
-              >
-                {event.type === "marriage"
-                  ? <path className="ancestor-timeline-event__marker" d="M 0 -7 L 7 0 L 0 7 L -7 0 Z" />
-                  : <circle className="ancestor-timeline-event__marker" r="6" />}
-                <text className="ancestor-timeline-event__label" x="10" y="4">{event.label}</text>
-                <title>{`${fullName(row.person)} · ${event.description || event.label}`}</title>
-              </g>
-            )) : (
-              <text className="ancestor-timeline-unknown" x={row.labelX + 8} y={row.y + 4}>
-                No dated events
-              </text>
-            )}
+            <text className="ancestor-timeline-event__date" x={textX} y="14">{eventDate}</text>
+            <title>{`${eventDate} · ${event.title}`}</title>
           </g>
         );
       })}
@@ -1363,7 +1406,7 @@ export default function AncestorWeb() {
     setTimelineCursorYear(year);
     setView((current) => ({
       ...current,
-      x: container.clientWidth / 2 - year * TIMELINE_YEAR_WIDTH * current.scale,
+      x: container.clientWidth / 2 - (year + 0.5) * TIMELINE_YEAR_WIDTH * current.scale,
     }));
   }
 

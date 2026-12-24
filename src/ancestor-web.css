@@ -233,21 +233,22 @@ button, input { font: inherit; }
 .ancestor-timeline-axis__tick--major { border-left-color: var(--brass); color: var(--ink); }
 .ancestor-timeline-grid { stroke: var(--line); stroke-width: 1; opacity: .3; }
 .ancestor-timeline-grid--major { stroke: var(--brass); opacity: .45; }
+.ancestor-timeline-axis-line { stroke: var(--brass); stroke-width: 2; }
 .ancestor-timeline-cursor { stroke: var(--brass); stroke-width: 1.5; stroke-dasharray: 4 4; pointer-events: none; }
-.ancestor-timeline-generation { fill: var(--muted); font: 8px var(--font-mono); letter-spacing: .08em; }
-.ancestor-timeline-track { stroke: var(--line); stroke-width: 1; opacity: .5; }
-.ancestor-timeline-life { stroke: var(--link); stroke-width: 3; stroke-linecap: round; opacity: .8; }
-.ancestor-timeline-person--focus .ancestor-timeline-life { stroke: var(--brass); stroke-width: 4; }
-.ancestor-timeline-name { fill: var(--muted); font: 10px var(--font-display); }
-.ancestor-timeline-person--focus .ancestor-timeline-name { fill: var(--ink); font-weight: 700; }
-.ancestor-timeline-unknown { fill: var(--muted); font: 9px var(--font-mono); }
+.ancestor-timeline-event-connector { stroke: var(--link); stroke-width: 1; opacity: .7; }
+.ancestor-timeline-axis-marker { stroke: var(--canvas); stroke-width: 1.5; }
+.ancestor-timeline-axis-marker--birth { fill: var(--brass); }
+.ancestor-timeline-axis-marker--marriage { fill: var(--female); stroke: var(--brass); }
+.ancestor-timeline-axis-marker--death { fill: var(--burgundy); }
 .ancestor-timeline-event { cursor: pointer; outline: none; }
-.ancestor-timeline-event__marker { stroke: var(--canvas); stroke-width: 1.5; }
-.ancestor-timeline-event--birth .ancestor-timeline-event__marker { fill: var(--brass); }
-.ancestor-timeline-event--marriage .ancestor-timeline-event__marker { fill: var(--female); stroke: var(--brass); }
-.ancestor-timeline-event--death .ancestor-timeline-event__marker { fill: var(--burgundy); }
-.ancestor-timeline-event__label { fill: var(--ink); font: 9px var(--font-mono); }
-.ancestor-timeline-event:hover .ancestor-timeline-event__marker, .ancestor-timeline-event:focus-visible .ancestor-timeline-event__marker { stroke: var(--ink); stroke-width: 2.5; }
+.ancestor-timeline-event__card { fill: var(--card); stroke: var(--line); stroke-width: 1; filter: drop-shadow(0 2px 3px rgba(30, 35, 40, .12)); transition: fill .15s, stroke .15s; }
+.ancestor-timeline-event--focus .ancestor-timeline-event__card { fill: var(--node-root); stroke: var(--brass); stroke-width: 1.5; }
+.ancestor-timeline-event__icon { color: var(--brass); stroke-width: 1.8; }
+.ancestor-timeline-event--death .ancestor-timeline-event__icon { color: var(--burgundy); }
+.ancestor-timeline-event__icon--rings { fill: none; stroke: currentColor; stroke-width: 1.8; }
+.ancestor-timeline-event__title { fill: var(--ink); font: 600 9px var(--font-display); }
+.ancestor-timeline-event__date { fill: var(--muted); font: 8px var(--font-mono); }
+.ancestor-timeline-event:hover .ancestor-timeline-event__card, .ancestor-timeline-event:focus-visible .ancestor-timeline-event__card { stroke: var(--brass); stroke-width: 2; }
 .ancestor-fan-sector { cursor: pointer; outline: none; }
 .ancestor-fan-sector__shape { fill: var(--sector); stroke: var(--canvas); stroke-width: 1.2; vector-effect: non-scaling-stroke; transition: fill .15s, stroke .15s; }
 .ancestor-fan-sector__shape--female { fill: var(--female); }
