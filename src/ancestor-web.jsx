@@ -290,7 +290,9 @@ export default function AncestorWeb() {
   const [dragging, setDragging] = useState(false);
   const containerRef = useRef(null);
   const searchRef = useRef(null);
-  const dragRef = useRef(null);
+  const pointersRef = useRef(new Map());
+  const gestureRef = useRef(null);
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -383,29 +385,116 @@ export default function AncestorWeb() {
     setSelectedId(id);
     setQuery("");
     setSearchOpen(false);
-    dragRef.current = null;
+    pointersRef.current.clear();
+    gestureRef.current = null;
     setDragging(false);
   }
 
   function onPointerDown(event) {
-    if (event.button !== 0 || event.target.closest(".ancestor-node, .ancestor-fan-sector, .ancestor-zoom")) return;
-    dragRef.current = { x: event.clientX, y: event.clientY, viewX: view.x, viewY: view.y };
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest(".ancestor-zoom")) return;
+    const pointers = pointersRef.current;
+    if (pointers.size >= 2) return;
+    const onPerson = event.target.closest(".ancestor-node, .ancestor-fan-sector");
+    if (onPerson && event.pointerType === "mouse") return;
+
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size === 1) {
+      if (onPerson) {
+        gestureRef.current = { type: "pending" };
+        return;
+      }
+      event.currentTarget.setPointerCapture(event.pointerId);
+      gestureRef.current = {
+        type: "pan",
+        startX: event.clientX,
+        startY: event.clientY,
+        viewX: view.x,
+        viewY: view.y,
+      };
+      setDragging(true);
+      return;
+    }
+
+    for (const pointerId of pointers.keys()) event.currentTarget.setPointerCapture(pointerId);
+    const [first, second] = [...pointers.values()];
+    const rect = event.currentTarget.getBoundingClientRect();
+    const midpointX = (first.x + second.x) / 2 - rect.left;
+    const midpointY = (first.y + second.y) / 2 - rect.top;
+    gestureRef.current = {
+      type: "pinch",
+      startDistance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+      startScale: view.scale,
+      startX: view.x,
+      startY: view.y,
+      midpointX,
+      midpointY,
+    };
+    suppressClickRef.current = true;
     setDragging(true);
   }
 
   function onPointerMove(event) {
-    if (!dragRef.current) return;
-    setView((current) => ({
-      ...current,
-      x: dragRef.current.viewX + event.clientX - dragRef.current.x,
-      y: dragRef.current.viewY + event.clientY - dragRef.current.y,
-    }));
+    const pointers = pointersRef.current;
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (pointers.size === 2 && gestureRef.current?.type === "pinch") {
+      const [first, second] = [...pointers.values()];
+      const rect = event.currentTarget.getBoundingClientRect();
+      const midpointX = (first.x + second.x) / 2 - rect.left;
+      const midpointY = (first.y + second.y) / 2 - rect.top;
+      const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
+      const gesture = gestureRef.current;
+      const scale = Math.max(0.06, Math.min(1.6, gesture.startScale * distance / gesture.startDistance));
+      const ratio = scale / gesture.startScale;
+      setView({
+        scale,
+        x: midpointX - (gesture.midpointX - gesture.startX) * ratio,
+        y: midpointY - (gesture.midpointY - gesture.startY) * ratio,
+      });
+      return;
+    }
+
+    if (pointers.size === 1 && gestureRef.current?.type === "pan") {
+      const gesture = gestureRef.current;
+      setView((current) => ({
+        ...current,
+        x: gesture.viewX + event.clientX - gesture.startX,
+        y: gesture.viewY + event.clientY - gesture.startY,
+      }));
+    }
   }
 
-  function onPointerUp() {
-    dragRef.current = null;
+  function onPointerUp(event) {
+    const pointers = pointersRef.current;
+    if (!pointers.has(event.pointerId)) return;
+    pointers.delete(event.pointerId);
+
+    if (pointers.size === 1) {
+      const [remaining] = pointers.values();
+      gestureRef.current = {
+        type: "pan",
+        startX: remaining.x,
+        startY: remaining.y,
+        viewX: view.x,
+        viewY: view.y,
+      };
+      setDragging(true);
+      return;
+    }
+
+    gestureRef.current = null;
     setDragging(false);
+    if (suppressClickRef.current) {
+      window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    }
+  }
+
+  function onCanvasClickCapture(event) {
+    if (!suppressClickRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressClickRef.current = false;
   }
 
   function zoomBy(amount, anchorX, anchorY) {
@@ -549,6 +638,7 @@ export default function AncestorWeb() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onClickCapture={onCanvasClickCapture}
         onWheel={onWheel}
       >
         {loadError ? (
