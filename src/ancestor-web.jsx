@@ -63,13 +63,14 @@ function buildWeb(root, peopleById, generations) {
     if (depth === generations) return;
 
     for (const [index, [parentId, parentSide]] of [
-      [person?.father_id, "father"],
-      [person?.mother_id, "mother"],
+      [person.father_id, "father"],
+      [person.mother_id, "mother"],
     ].entries()) {
-      const parent = parentId && !pathIds.has(parentId) ? peopleById.get(parentId) || null : null;
+      const parent = parentId && !pathIds.has(parentId) ? peopleById.get(parentId) : null;
+      if (!parent) continue;
       const nextPath = `${path}.${index}`;
       const nextPathIds = new Set(pathIds);
-      if (parent) nextPathIds.add(parent.id);
+      nextPathIds.add(parent.id);
       add(parent, depth + 1, slot * 2 + index, nextPath, nextPathIds, node, parentSide);
     }
   }
@@ -90,42 +91,32 @@ function buildWeb(root, peopleById, generations) {
 
 function PersonCard({ node, isRoot, onChoose }) {
   const person = node.person;
-  const label = person ? fullName(person) : `Unknown ${node.side || "ancestor"}`;
+  const label = fullName(person);
 
   return (
     <g
-      className={`ancestor-node${person ? "" : " ancestor-node--unknown"}${isRoot ? " ancestor-node--root" : ""}`}
+      className={`ancestor-node${isRoot ? " ancestor-node--root" : ""}`}
       transform={`translate(${node.x - NODE_WIDTH / 2}, ${node.y - NODE_HEIGHT / 2})`}
-      role={person ? "button" : undefined}
-      tabIndex={person ? 0 : undefined}
-      aria-label={person ? `Center the ancestor web on ${label}` : label}
-      onClick={person ? () => onChoose(person.id) : undefined}
-      onKeyDown={person ? (event) => {
+      role="button"
+      tabIndex={0}
+      aria-label={`Center the ancestor web on ${label}`}
+      onClick={() => onChoose(person.id)}
+      onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           onChoose(person.id);
         }
-      } : undefined}
+      }}
     >
       <rect className="ancestor-node__card" width={NODE_WIDTH} height={NODE_HEIGHT} rx="9" />
-      {person ? (
-        <>
-          <circle className="ancestor-node__dot" cx="16" cy="18" r="4" />
-          <text className="ancestor-node__name" x="14" y="41">
-            {fullName(person).length > 21 ? `${fullName(person).slice(0, 20)}…` : fullName(person)}
-          </text>
-          <text className="ancestor-node__dates" x="14" y="62">{lifeDates(person)}</text>
-          <text className="ancestor-node__detail" x={NODE_WIDTH - 14} y="19" textAnchor="end">
-            {isRoot ? "FOCUS" : node.side?.toUpperCase()}
-          </text>
-        </>
-      ) : (
-        <>
-          <circle className="ancestor-node__empty-dot" cx="16" cy="18" r="3" />
-          <text className="ancestor-node__unknown-label" x="14" y="44">{label}</text>
-          <text className="ancestor-node__dates" x="14" y="63">Not in the register</text>
-        </>
-      )}
+      <circle className="ancestor-node__dot" cx="16" cy="18" r="4" />
+      <text className="ancestor-node__name" x="14" y="41">
+        {label.length > 21 ? `${label.slice(0, 20)}…` : label}
+      </text>
+      <text className="ancestor-node__dates" x="14" y="62">{lifeDates(person)}</text>
+      <text className="ancestor-node__detail" x={NODE_WIDTH - 14} y="19" textAnchor="end">
+        {isRoot ? "FOCUS" : node.side?.toUpperCase()}
+      </text>
     </g>
   );
 }
@@ -373,7 +364,7 @@ export default function AncestorWeb() {
             >
               <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
                 {web.rows.map((row, depth) => {
-                  if (depth === 0) return null;
+                  if (depth === 0 || !row.length) return null;
                   const y = row[0]?.y;
                   return (
                     <text key={`generation-${depth}`} className="ancestor-generation-label" x="28" y={y + 4}>
@@ -384,7 +375,7 @@ export default function AncestorWeb() {
                 {web.links.map(({ key, from, to }) => (
                   <path
                     key={key}
-                    className={from.person ? "ancestor-link" : "ancestor-link ancestor-link--unknown"}
+                    className="ancestor-link"
                     d={`M ${from.x} ${from.y + NODE_HEIGHT / 2} C ${from.x} ${from.y + ROW_GAP * 0.56}, ${to.x} ${to.y - ROW_GAP * 0.56}, ${to.x} ${to.y - NODE_HEIGHT / 2}`}
                   />
                 ))}
@@ -410,7 +401,6 @@ export default function AncestorWeb() {
       </section>
       <footer className="ancestor-footer">
         <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
-        <span><i className="ancestor-legend-dot ancestor-legend-dot--empty" /> Not in the register</span>
         <span className="ancestor-footer-tip">Drag to move <b>·</b> Scroll to zoom</span>
       </footer>
     </main>
