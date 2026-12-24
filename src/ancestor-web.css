@@ -173,10 +173,20 @@ button, input { font: inherit; }
 .ancestor-depth-options button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #312c201c; }
 .ancestor-depth-caption { align-self: center; margin-left: -9px; color: var(--muted); font-size: 11px; }
 .ancestor-toolbar-secondary { display: flex; align-items: flex-end; gap: 24px; }
+.ancestor-web-depth-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.ancestor-generation-control > label { display: block; margin-bottom: 6px; color: var(--brass); font: 500 9px var(--font-mono); letter-spacing: .12em; }
+.ancestor-generation-control .ancestor-depth-options { gap: 2px; }
+.ancestor-generation-control .ancestor-depth-options button { width: 27px; height: 28px; }
+.ancestor-sibling-toggle { display: flex; align-items: center; gap: 6px; min-height: 34px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.ancestor-sibling-toggle input { margin: 0; accent-color: var(--burgundy); }
+.ancestor-toolbar-actions { display: flex; align-items: flex-end; gap: 14px; }
 .ancestor-view-control > label { display: block; margin-bottom: 7px; color: var(--brass); font: 500 9px/1.4 var(--font-mono); letter-spacing: .14em; }
 .ancestor-view-options { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--page); }
 .ancestor-view-options button { height: 30px; padding: 0 11px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
 .ancestor-view-options button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #312c201c; }
+.ancestor-focus-back { display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); font-size: 11px; cursor: pointer; }
+.ancestor-focus-back:disabled { color: var(--muted); opacity: .55; cursor: not-allowed; }
+.ancestor-toolbar { flex-wrap: wrap; }
 
 .ancestor-summary { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex: 0 0 auto; min-height: 74px; padding: 12px 32px; border-bottom: 1px solid var(--line); background: var(--page); }
 .ancestor-summary > div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
@@ -262,7 +272,10 @@ button, input { font: inherit; }
   .ancestor-style-setting select { min-width: 98px; max-width: 124px; }
   .ancestor-toolbar { align-items: stretch; flex-direction: column; gap: 14px; padding: 14px 16px; }
   .ancestor-picker { width: 100%; }
-  .ancestor-toolbar-secondary { justify-content: space-between; gap: 10px; }
+  .ancestor-toolbar-secondary { align-items: stretch; flex-direction: column; justify-content: space-between; gap: 12px; }
+  .ancestor-toolbar-actions { align-items: flex-end; justify-content: space-between; }
+  .ancestor-web-depth-controls { justify-content: space-between; gap: 10px; }
+  .ancestor-generation-control .ancestor-depth-options button { width: 27px; }
   .ancestor-depth { justify-content: space-between; gap: 8px; }
   .ancestor-depth-caption { margin-left: -5px; }
   .ancestor-summary { min-height: 68px; padding: 10px 16px; }
@@ -286,6 +299,9 @@ button, input { font: inherit; }
   .ancestor-style-setting select { min-width: 90px; max-width: 104px; }
   .ancestor-depth > div:first-child p { max-width: 92px; }
   .ancestor-depth-caption { display: none; }
+  .ancestor-web-depth-controls { justify-content: flex-start; gap: 8px; }
+  .ancestor-generation-control .ancestor-depth-options button { width: 25px; }
+  .ancestor-sibling-toggle { font-size: 10px; }
   .ancestor-count { max-width: 110px; line-height: 1.5; }
   .ancestor-footer { gap: 8px; }
 }

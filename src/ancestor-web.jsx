@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowUpRight, ChevronDown, Minus, Plus, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronDown, Minus, Plus, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -93,24 +93,37 @@ function formatPersonDate(person, prefix) {
   return dateParts.length ? dateParts.join(" ") : "Unknown";
 }
 
-function buildWeb(root, peopleById, generations) {
-  const rows = Array.from({ length: generations + 1 }, () => []);
+function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSiblings) {
+  const rows = Array.from({ length: aboveGenerations + belowGenerations + 1 }, () => []);
   const links = [];
+  const childrenByParent = new Map();
+  for (const person of peopleById.values()) {
+    const parentIds = new Set([person.father_id, person.mother_id].filter(Boolean));
+    for (const parentId of parentIds) {
+      if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
+      childrenByParent.get(parentId).push(person);
+    }
+  }
+  childrenByParent.forEach((children) => children.sort((a, b) => fullName(a).localeCompare(fullName(b))));
+  let maxOffset = 0;
 
-  function add(person, depth, slot, path, pathIds, parentNode = null, side = null) {
+  function addAncestor(person, depth, slot, path, pathIds, childNode = null, side = null) {
+    const offset = slot - (2 ** depth - 1) / 2;
     const node = {
       key: path,
       person,
       depth,
       slot,
+      kind: depth === 0 ? "root" : "ancestor",
       path,
       side,
-      x: 0,
-      y: 0,
+      x: offset * COLUMN_GAP,
+      y: 76 + (aboveGenerations - depth) * ROW_GAP,
     };
-    rows[depth].push(node);
-    if (parentNode) links.push({ key: `${parentNode.key}-${path}`, from: node, to: parentNode });
-    if (depth === generations) return;
+    rows[aboveGenerations - depth].push(node);
+    maxOffset = Math.max(maxOffset, Math.abs(offset));
+    if (childNode) links.push({ key: `${path}-${childNode.key}`, from: node, to: childNode });
+    if (depth === aboveGenerations) return node;
 
     for (const [index, [parentId, parentSide]] of [
       [person.father_id, "father"],
@@ -121,22 +134,79 @@ function buildWeb(root, peopleById, generations) {
       const nextPath = `${path}.${index}`;
       const nextPathIds = new Set(pathIds);
       nextPathIds.add(parent.id);
-      add(parent, depth + 1, slot * 2 + index, nextPath, nextPathIds, node, parentSide);
+      addAncestor(parent, depth + 1, slot * 2 + index, nextPath, nextPathIds, node, parentSide);
+    }
+    return node;
+  }
+
+  const rootNode = addAncestor(root, 0, 0, String(root.id), new Set([root.id]));
+
+  function addDescendants(person, depth, slot, path, pathIds, parentNode) {
+    const offset = slot - (2 ** depth - 1) / 2;
+    const node = {
+      key: path,
+      person,
+      depth: -depth,
+      slot,
+      kind: "descendant",
+      path,
+      side: null,
+      x: offset * COLUMN_GAP,
+      y: 76 + (aboveGenerations + depth) * ROW_GAP,
+    };
+    rows[aboveGenerations + depth].push(node);
+    maxOffset = Math.max(maxOffset, Math.abs(offset));
+    links.push({ key: `${parentNode.key}-${path}`, from: parentNode, to: node });
+    if (depth === belowGenerations) return;
+
+    for (const [index, child] of (childrenByParent.get(person.id) || []).entries()) {
+      if (pathIds.has(child.id)) continue;
+      const nextPathIds = new Set(pathIds);
+      nextPathIds.add(child.id);
+      addDescendants(child, depth + 1, slot * 2 + index, `${path}.${child.id}`, nextPathIds, node);
     }
   }
 
-  add(root, 0, 0, String(root.id), new Set([root.id]));
+  if (belowGenerations > 0) {
+    for (const [index, child] of (childrenByParent.get(root.id) || []).entries()) {
+      addDescendants(child, 1, index, `${root.id}.child.${child.id}`, new Set([root.id, child.id]), rootNode);
+    }
+  }
 
-  const width = Math.max(1080, 2 ** generations * COLUMN_GAP + 220);
-  const height = 150 + generations * ROW_GAP;
-  rows.forEach((row, depth) => {
-    row.forEach((node) => {
-      node.x = width / 2 + (node.slot - (2 ** depth - 1) / 2) * COLUMN_GAP;
-      node.y = 76 + (generations - depth) * ROW_GAP;
+  if (showSiblings) {
+    const siblingIds = new Set(
+      [root.father_id, root.mother_id]
+        .filter(Boolean)
+        .flatMap((parentId) => (childrenByParent.get(parentId) || []).map((sibling) => sibling.id))
+        .filter((id) => id !== root.id),
+    );
+    const siblings = [...siblingIds]
+      .map((id) => peopleById.get(id))
+      .filter(Boolean)
+      .sort((a, b) => fullName(a).localeCompare(fullName(b)));
+    const rootIndex = Math.floor((siblings.length + 1) / 2);
+    siblings.forEach((person, index) => {
+      const offset = index < rootIndex ? index - rootIndex : index - rootIndex + 1;
+      rows[aboveGenerations].push({
+        key: `sibling.${person.id}`,
+        person,
+        depth: 0,
+        slot: index,
+        kind: "sibling",
+        path: `sibling.${person.id}`,
+        side: "sibling",
+        x: offset * COLUMN_GAP,
+        y: rootNode.y,
+      });
+      maxOffset = Math.max(maxOffset, Math.abs(offset));
     });
-  });
+  }
 
-  return { rows, links, width, height };
+  const width = Math.max(1080, maxOffset * 2 * COLUMN_GAP + NODE_WIDTH + 120);
+  const height = 152 + (aboveGenerations + belowGenerations) * ROW_GAP;
+  rows.flat().forEach((node) => { node.x += width / 2; });
+
+  return { rows, links, width, height, aboveGenerations, belowGenerations };
 }
 
 function buildFan(root, peopleById) {
@@ -418,6 +488,16 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
     ["Mother", person.mother_id],
   ].map(([label, id]) => ({ label, person: id ? peopleById.get(id) : null }))
     .filter(({ person: parent }) => parent);
+  const people = [...peopleById.values()];
+  const children = people
+    .filter((child) => child.father_id === person.id || child.mother_id === person.id)
+    .sort((a, b) => fullName(a).localeCompare(fullName(b)));
+  const siblings = people
+    .filter((candidate) => candidate.id !== person.id && (
+      (person.father_id && candidate.father_id === person.father_id)
+      || (person.mother_id && candidate.mother_id === person.mother_id)
+    ))
+    .sort((a, b) => fullName(a).localeCompare(fullName(b)));
 
   function onPhotoError() {
     if (photoExtension === "jpg") setPhotoExtension("png");
@@ -471,6 +551,32 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
           </div>
         </section>
       )}
+      {siblings.length > 0 && (
+        <section className="ancestor-person-panel__section">
+          <h3>Siblings</h3>
+          <div className="ancestor-person-panel__parents">
+            {siblings.map((sibling) => (
+              <button type="button" key={sibling.id} onClick={() => onOpen(sibling)}>
+                <strong>{fullName(sibling)}</strong>
+                <span>{lifeDates(sibling)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {children.length > 0 && (
+        <section className="ancestor-person-panel__section">
+          <h3>Children</h3>
+          <div className="ancestor-person-panel__parents">
+            {children.map((child) => (
+              <button type="button" key={child.id} onClick={() => onOpen(child)}>
+                <strong>{fullName(child)}</strong>
+                <span>{lifeDates(child)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <button className="ancestor-person-panel__center" type="button" onClick={() => onCenter(person.id)}>
         Center chart here
       </button>
@@ -481,10 +587,13 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
 export default function AncestorWeb() {
   const [people, setPeople] = useState([]);
   const [selectedId, setSelectedId] = useState("");
-  const [generations, setGenerations] = useState(3);
+  const [aboveGenerations, setAboveGenerations] = useState(3);
+  const [belowGenerations, setBelowGenerations] = useState(0);
+  const [showSiblings, setShowSiblings] = useState(false);
   const [viewMode, setViewMode] = useState("web");
   const [stylePreset, setStylePreset] = useState("heritage");
   const [detailsId, setDetailsId] = useState("");
+  const [focusHistory, setFocusHistory] = useState([]);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -533,18 +642,20 @@ export default function AncestorWeb() {
   const selectedPerson = peopleById.get(selectedId);
   const detailsPerson = peopleById.get(detailsId);
   const web = useMemo(
-    () => selectedPerson ? buildWeb(selectedPerson, peopleById, generations) : null,
-    [selectedPerson, peopleById, generations],
+    () => selectedPerson
+      ? buildWeb(selectedPerson, peopleById, aboveGenerations, belowGenerations, showSiblings)
+      : null,
+    [selectedPerson, peopleById, aboveGenerations, belowGenerations, showSiblings],
   );
   const fan = useMemo(
     () => selectedPerson ? buildFan(selectedPerson, peopleById) : null,
     [selectedPerson, peopleById],
   );
   const activeLayout = viewMode === "fan" ? fan : web;
-  const knownAncestors = viewMode === "fan"
+  const knownPeople = viewMode === "fan"
     ? fan?.knownAncestors || 0
     : web
-    ? new Set(web.rows.flat().filter((node) => node.depth > 0 && node.person).map((node) => node.person.id)).size
+    ? new Set(web.rows.flat().filter((node) => node.person.id !== selectedId).map((node) => node.person.id)).size
     : 0;
   const results = useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -594,7 +705,23 @@ export default function AncestorWeb() {
   }, [fitView]);
 
   function centerPerson(id) {
+    if (selectedId && selectedId !== id) {
+      setFocusHistory((history) => [...history, selectedId]);
+    }
     setSelectedId(id);
+    setDetailsId("");
+    setQuery("");
+    setSearchOpen(false);
+    pointersRef.current.clear();
+    gestureRef.current = null;
+    setDragging(false);
+  }
+
+  function goBackToPreviousFocus() {
+    const previousId = focusHistory[focusHistory.length - 1];
+    if (!previousId) return;
+    setFocusHistory((history) => history.slice(0, -1));
+    setSelectedId(previousId);
     setDetailsId("");
     setQuery("");
     setSearchOpen(false);
@@ -808,24 +935,36 @@ export default function AncestorWeb() {
 
         <div className="ancestor-toolbar-secondary">
           {viewMode === "web" ? (
-            <div className="ancestor-depth">
-              <div>
-                <label>ANCESTRY DEPTH</label>
-                <p>Above your selected person</p>
+            <div className="ancestor-web-depth-controls">
+              <div className="ancestor-generation-control">
+                <label>ABOVE</label>
+                <div className="ancestor-depth-options" role="group" aria-label="Generations above">
+                  {[0, 1, 2, 3, 4, 5].map((depth) => (
+                    <button type="button" key={depth} aria-pressed={aboveGenerations === depth} onClick={() => setAboveGenerations(depth)}>
+                      {depth}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="ancestor-depth-options" role="group" aria-label="Number of ancestor generations">
-                {[2, 3, 4, 5].map((depth) => (
-                  <button
-                    type="button"
-                    key={depth}
-                    aria-pressed={generations === depth}
-                    onClick={() => setGenerations(depth)}
-                  >
-                    {depth}
-                  </button>
-                ))}
+              <div className="ancestor-generation-control">
+                <label>BELOW</label>
+                <div className="ancestor-depth-options" role="group" aria-label="Generations below">
+                  {[0, 1, 2, 3, 4, 5].map((depth) => (
+                    <button type="button" key={depth} aria-pressed={belowGenerations === depth} onClick={() => setBelowGenerations(depth)}>
+                      {depth}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <span className="ancestor-depth-caption">generations</span>
+              <label className="ancestor-sibling-toggle">
+                <input
+                  type="checkbox"
+                  checked={showSiblings}
+                  onChange={(event) => setShowSiblings(event.target.checked)}
+                  aria-label="Show siblings in their generation only"
+                />
+                <span>Show siblings only</span>
+              </label>
             </div>
           ) : (
             <div className="ancestor-depth">
@@ -835,12 +974,23 @@ export default function AncestorWeb() {
               </div>
             </div>
           )}
-          <div className="ancestor-view-control">
-            <label>VIEW</label>
-            <div className="ancestor-view-options" role="group" aria-label="Ancestor chart view">
-              <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
-              <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
+          <div className="ancestor-toolbar-actions">
+            <div className="ancestor-view-control">
+              <label>VIEW</label>
+              <div className="ancestor-view-options" role="group" aria-label="Ancestor chart view">
+                <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
+                <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
+              </div>
             </div>
+            <button
+              className="ancestor-focus-back"
+              type="button"
+              disabled={!focusHistory.length}
+              onClick={goBackToPreviousFocus}
+              aria-label={focusHistory.length ? `Return to ${fullName(peopleById.get(focusHistory[focusHistory.length - 1]))}` : "No previous chart focus"}
+            >
+              <ArrowLeft size={14} /> Back
+            </button>
           </div>
         </div>
       </section>
@@ -853,9 +1003,9 @@ export default function AncestorWeb() {
         </div>
         {activeLayout && (
           <span className="ancestor-count">
-            <strong>{knownAncestors}</strong> known ancestors
+            <strong>{knownPeople}</strong> {viewMode === "fan" ? "known ancestors" : "known relatives"}
             <span className="ancestor-count-divider">·</span>
-            {viewMode === "fan" ? fan.maxDepth : generations} generations back
+            {viewMode === "fan" ? `${fan.maxDepth} generations back` : `${aboveGenerations} up · ${belowGenerations} down`}
           </span>
         )}
       </section>
@@ -888,11 +1038,14 @@ export default function AncestorWeb() {
                 {viewMode === "web" ? (
                   <>
                     {web.rows.map((row, depth) => {
-                      if (depth === 0 || !row.length) return null;
+                      const relativeDepth = depth - web.aboveGenerations;
+                      if (relativeDepth === 0 || !row.length) return null;
                       const y = row[0]?.y;
                       return (
                         <text key={`generation-${depth}`} className="ancestor-generation-label" x="28" y={y + 4}>
-                          {depth === 1 ? "PARENTS" : `${depth} GENERATIONS BACK`}
+                          {relativeDepth < 0
+                            ? (relativeDepth === -1 ? "PARENTS" : `${Math.abs(relativeDepth)} GENERATIONS BACK`)
+                            : (relativeDepth === 1 ? "CHILDREN" : `${relativeDepth} GENERATIONS BELOW`)}
                         </text>
                       );
                     })}
@@ -907,7 +1060,7 @@ export default function AncestorWeb() {
                       <PersonCard
                         key={node.key}
                         node={node}
-                        isRoot={node.depth === 0}
+                        isRoot={node.kind === "root"}
                         onOpen={openPersonDetails}
                       />
                     ))}
@@ -926,7 +1079,7 @@ export default function AncestorWeb() {
             </svg>
             <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
-              {viewMode === "fan" ? "Each ring is a generation" : "Ancestors branch upward"}
+              {viewMode === "fan" ? "Each ring is a generation" : "Parents above · children below"}
               <span>·</span> Click a person for details
             </div>
             <div className="ancestor-zoom" aria-label="Zoom controls">
