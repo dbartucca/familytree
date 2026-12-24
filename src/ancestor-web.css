@@ -254,10 +254,9 @@ button, input { font: inherit; }
 .ancestor-map-cluster__marker { fill: var(--burgundy); stroke: var(--card); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ancestor-map-cluster__count { fill: var(--card); font-family: var(--font-mono); font-weight: 700; text-anchor: middle; pointer-events: none; }
 .ancestor-map-cluster:hover .ancestor-map-cluster__halo, .ancestor-map-cluster:focus-visible .ancestor-map-cluster__halo { fill-opacity: .46; stroke-width: 2; }
-.ancestor-map-migration__path { fill: none; stroke: var(--brass); stroke-width: 2; stroke-dasharray: 6 5; opacity: .7; vector-effect: non-scaling-stroke; }
-.ancestor-map-migration__path--focus { stroke: var(--burgundy); stroke-width: 3; opacity: .9; }
-.ancestor-map-migration__event circle { fill: var(--brass); stroke: var(--card); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.ancestor-map-migration__event--focus circle { fill: var(--burgundy); stroke-width: 2; }
+.ancestor-map-migration__path { fill: none; stroke-width: 2.4; stroke-linecap: round; opacity: .88; vector-effect: non-scaling-stroke; }
+.ancestor-map-migration__event circle { fill: currentColor; stroke: var(--card); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ancestor-map-migration__event--focus circle { stroke: var(--brass); stroke-width: 2.3; }
 .ancestor-map-migration-controls { position: absolute; z-index: 2; top: 12px; left: 20px; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; max-width: calc(100% - 190px); padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); box-shadow: 0 2px 6px rgba(37, 43, 59, .08); color: var(--muted); font: 10px var(--font-mono); }
 .ancestor-map-migration-controls button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); font: 11px var(--font-ui); cursor: pointer; }
 .ancestor-map-migration-controls button:hover:not(:disabled) { border-color: var(--brass); color: var(--burgundy); }
@@ -324,6 +323,10 @@ button, input { font: inherit; }
 .ancestor-legend-dot--marriage { background: var(--female); border: 1px solid var(--brass); }
 .ancestor-legend-dot--death { background: var(--burgundy); }
 .ancestor-legend-dot--cluster { width: 10px; height: 10px; border: 2px solid var(--brass); background: var(--burgundy); }
+.ancestor-legend-dot--migration { background: #8b8178; }
+.ancestor-legend-trace { width: 16px; height: 3px; border-radius: 2px; }
+.ancestor-legend-trace--father { background: linear-gradient(90deg, #dc3943, #8b8178); }
+.ancestor-legend-trace--mother { background: linear-gradient(90deg, #3f7bd4, #8b8178); }
 
 @media (max-width: 700px) {
   .ancestor-header { min-height: 70px; padding: 12px 16px; }

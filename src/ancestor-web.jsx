@@ -804,7 +804,36 @@ function buildMapEvents(root, peopleById, marriages) {
   return events.sort((a, b) => (a.date?.year || Infinity) - (b.date?.year || Infinity) || a.title.localeCompare(b.title));
 }
 
-function buildMapMigration(events, locationsById, focusId) {
+function migrationBranchColor(side, generation, maxDepth) {
+  if (!side) return "#8b8178";
+  const neutral = [139, 129, 120];
+  const branch = side === "father" ? [220, 57, 67] : [63, 123, 212];
+  const strength = 0.58 + 0.42 * Math.min(1, Math.abs(generation) / maxDepth);
+  return `#${neutral.map((value, index) => (
+    Math.round(value + (branch[index] - value) * strength).toString(16).padStart(2, "0")
+  )).join("")}`;
+}
+
+function buildMapMigration(events, locationsById, focusId, peopleById) {
+  const branches = { father: new Map(), mother: new Map() };
+  ["father", "mother"].forEach((side) => {
+    const startId = peopleById.get(focusId)?.[`${side}_id`];
+    if (!startId) return;
+    const queue = [{ id: startId, generation: -1 }];
+    for (let index = 0; index < queue.length; index += 1) {
+      const { id, generation } = queue[index];
+      if (!peopleById.has(id) || branches[side].has(id)) continue;
+      branches[side].set(id, generation);
+      const person = peopleById.get(id);
+      [person.father_id, person.mother_id].filter(Boolean).forEach((parentId) => {
+        queue.push({ id: parentId, generation: generation - 1 });
+      });
+    }
+  });
+  const maxDepth = Math.max(1, ...Object.values(branches).flatMap((branch) => [...branch.values()].map(Math.abs)));
+  const isAncestor = (id) => id === focusId || branches.father.has(id) || branches.mother.has(id);
+  const branchFor = (id) => branches.father.has(id) ? "father" : branches.mother.has(id) ? "mother" : null;
+  const generationFor = (id, side = branchFor(id)) => id === focusId ? 0 : branches[side]?.get(id) ?? 0;
   const migrationEvents = events.flatMap((event) => {
     const location = locationsById.get(event.locationId);
     const latitudeValue = String(location?.latitude || "").trim();
@@ -813,19 +842,87 @@ function buildMapMigration(events, locationsById, focusId) {
     const longitude = Number(longitudeValue);
     const year = event.date?.year;
     if (!latitudeValue || !longitudeValue || !Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(year)) return [];
+    const participants = event.participants.filter((person) => isAncestor(person.id));
+    if (!participants.length) return [];
+    const personIds = [...new Set(participants.map((person) => person.id))];
+    const branchSides = [...new Set(personIds.map(branchFor).filter(Boolean))];
+    const side = branchSides.length === 1 ? branchSides[0] : null;
+    const generation = side ? generationFor(personIds.find((id) => branchFor(id) === side), side) : 0;
     return [{
       ...event,
+      participants,
       ...projectMapPoint(latitude, longitude),
       location,
       year,
-      personIds: [...new Set(event.participants.map((person) => person.id))],
+      personIds,
+      branchSides,
+      color: migrationBranchColor(side, generation, maxDepth),
     }];
   }).sort((a, b) => b.year - a.year || Number(b.personIds.includes(focusId)) - Number(a.personIds.includes(focusId)) || a.title.localeCompare(b.title));
   const focusEvent = migrationEvents.find((event) => event.personIds.includes(focusId));
   const years = migrationEvents.map((event) => event.year);
+  const eventsByPerson = new Map();
+  const birthByPerson = new Map();
+  migrationEvents.forEach((event) => {
+    event.participants.forEach((person) => {
+      if (!eventsByPerson.has(person.id)) eventsByPerson.set(person.id, []);
+      eventsByPerson.get(person.id).push(event);
+      if (event.type === "birth" && !birthByPerson.has(person.id)) birthByPerson.set(person.id, event);
+    });
+  });
+
+  const edges = [];
+  function addEdge(from, to, side, fromGeneration, toGeneration) {
+    if (!from || !to || from.key === to.key || (from.x === to.x && from.y === to.y)) return;
+    edges.push({
+      key: `migration-edge-${edges.length}`,
+      from,
+      to,
+      side,
+      fromColor: migrationBranchColor(side, fromGeneration, maxDepth),
+      toColor: migrationBranchColor(side, toGeneration, maxDepth),
+    });
+  }
+
+  eventsByPerson.forEach((personEvents, personId) => {
+    const side = branchFor(personId);
+    const generation = generationFor(personId, side);
+    const chronological = [...personEvents].sort((a, b) => a.year - b.year || a.title.localeCompare(b.title));
+    for (let index = 1; index < chronological.length; index += 1) {
+      addEdge(chronological[index - 1], chronological[index], side, generation, generation);
+    }
+  });
+
+  function connectParentToChild(parentId, childId, side) {
+    const childBirth = birthByPerson.get(childId);
+    if (!childBirth) return;
+    const parentEvents = (eventsByPerson.get(parentId) || []).filter((event) => event.year <= childBirth.year);
+    const earlierEvents = parentEvents.filter((event) => event.type !== "death");
+    const anchor = [...(earlierEvents.length ? earlierEvents : parentEvents)]
+      .sort((a, b) => b.year - a.year || a.title.localeCompare(b.title))[0];
+    addEdge(
+      anchor,
+      childBirth,
+      side,
+      generationFor(parentId, side),
+      generationFor(childId, side),
+    );
+  }
+
+  ["father", "mother"].forEach((side) => {
+    const branch = branches[side];
+    branch.forEach((generation, childId) => {
+      const child = peopleById.get(childId);
+      [child.father_id, child.mother_id].filter((parentId) => branch.has(parentId)).forEach((parentId) => {
+        connectParentToChild(parentId, childId, side);
+      });
+      if (generation === -1) connectParentToChild(childId, focusId, side);
+    });
+  });
 
   return {
     events: migrationEvents,
+    edges,
     focusEventKey: focusEvent?.key || null,
     minYear: years.length ? Math.min(...years) : null,
     maxYear: years.length ? Math.max(...years) : null,
@@ -1156,47 +1253,67 @@ function TimelineChart({ chart, selectedYear, onOpenEvent }) {
   );
 }
 
-function MapMigrationLayer({ events, year, focusEventKey, focusId, scale }) {
+function migrationCurve(from, to, side) {
+  const deltaX = to.x - from.x;
+  const deltaY = to.y - from.y;
+  const distance = Math.hypot(deltaX, deltaY);
+  if (!distance) return null;
+  const direction = side === "mother" ? -1 : 1;
+  const curve = Math.min(90, Math.max(12, distance * 0.16)) * direction;
+  const controlX = (from.x + to.x) / 2 - (deltaY / distance) * curve;
+  const controlY = (from.y + to.y) / 2 + (deltaX / distance) * curve;
+  return `M ${from.x} ${from.y} Q ${controlX} ${controlY} ${to.x} ${to.y}`;
+}
+
+function MapMigrationLayer({ events, edges, year, focusEventKey, focusId, scale }) {
   const visibleEvents = events.filter((event) => event.year >= year || event.key === focusEventKey);
-  const tracks = new Map();
-  visibleEvents.forEach((event) => {
-    event.participants.forEach((person) => {
-      if (!tracks.has(person.id)) tracks.set(person.id, { person, events: [] });
-      tracks.get(person.id).events.push(event);
-    });
-  });
+  const visibleEventKeys = new Set(visibleEvents.map((event) => event.key));
+  const visibleEdges = edges.filter((edge) => visibleEventKeys.has(edge.from.key) && visibleEventKeys.has(edge.to.key));
 
   return (
     <g className="ancestor-map-migration">
+      <defs>
+        {visibleEdges.map((edge) => (
+          <linearGradient
+            key={edge.key}
+            id={edge.key}
+            gradientUnits="userSpaceOnUse"
+            x1={edge.from.x}
+            y1={edge.from.y}
+            x2={edge.to.x}
+            y2={edge.to.y}
+          >
+            <stop offset="0%" stopColor={edge.fromColor} />
+            <stop offset="100%" stopColor={edge.toColor} />
+          </linearGradient>
+        ))}
+      </defs>
       <g className="ancestor-map-migration__paths">
-        {[...tracks.values()].map(({ person, events: personEvents }) => {
-          const points = personEvents.filter((event, index) => (
-            index === 0 || event.x !== personEvents[index - 1].x || event.y !== personEvents[index - 1].y
-          ));
-          if (points.length < 2) return null;
+        {visibleEdges.map((edge) => {
+          const path = migrationCurve(edge.from, edge.to, edge.side);
+          if (!path) return null;
           return (
             <path
-              key={`migration-path-${person.id}`}
-              className={`ancestor-map-migration__path${person.id === focusId ? " ancestor-map-migration__path--focus" : ""}`}
-              d={points.map((event, index) => `${index ? "L" : "M"} ${event.x} ${event.y}`).join(" ")}
-            >
-              <title>{`${fullName(person)} migration path`}</title>
-            </path>
+              key={edge.key}
+              className={`ancestor-map-migration__path ancestor-map-migration__path--${edge.side || "focus"}`}
+              d={path}
+              stroke={`url(#${edge.key})`}
+            />
           );
         })}
       </g>
       {visibleEvents.map((event) => {
         const isFocus = event.personIds.includes(focusId);
-        const location = event.location;
         const radius = (isFocus ? 7 : 5) / Math.max(scale, MIN_ZOOM);
         return (
           <g
             key={`migration-event-${event.key}`}
             className={`ancestor-map-migration__event${isFocus ? " ancestor-map-migration__event--focus" : ""}`}
             transform={`translate(${event.x} ${event.y})`}
+            style={{ color: event.color }}
           >
-            <circle r={radius} />
-            <title>{`${event.year}: ${event.title} · ${formatLocation(location)}`}</title>
+            <circle r={radius} fill={event.color} />
+            <title>{`${event.year}: ${event.title} · ${formatLocation(event.location)}`}</title>
           </g>
         );
       })}
@@ -1279,6 +1396,7 @@ function MapChart({ clusters, migration, migrationYear, focusId, scale, view, vi
       {migrationYear !== null ? (
         <MapMigrationLayer
           events={migration.events}
+          edges={migration.edges}
           year={migrationYear}
           focusEventKey={migration.focusEventKey}
           focusId={focusId}
@@ -1753,8 +1871,8 @@ export default function AncestorWeb() {
     [selectedPerson, peopleById, marriages],
   );
   const migration = useMemo(
-    () => buildMapMigration(mapEvents, locationsById, selectedId),
-    [mapEvents, locationsById, selectedId],
+    () => buildMapMigration(mapEvents, locationsById, selectedId, peopleById),
+    [mapEvents, locationsById, selectedId, peopleById],
   );
   const map = useMemo(
     () => viewMode === "map" ? buildMapClusters(mapEvents, locationsById, view.scale) : null,
@@ -2457,7 +2575,13 @@ export default function AncestorWeb() {
         )}
       </section>
       <footer className="ancestor-footer">
-        {viewMode === "timeline" || viewMode === "map" ? (
+        {viewMode === "map" && migrationYear !== null ? (
+          <>
+            <span><i className="ancestor-legend-trace ancestor-legend-trace--father" /> Father's branch</span>
+            <span><i className="ancestor-legend-trace ancestor-legend-trace--mother" /> Mother's branch</span>
+            <span><i className="ancestor-legend-dot ancestor-legend-dot--migration" /> Event locations</span>
+          </>
+        ) : viewMode === "timeline" || viewMode === "map" ? (
           <>
             <span><i className="ancestor-legend-dot ancestor-legend-dot--birth" /> Birth</span>
             <span><i className="ancestor-legend-dot ancestor-legend-dot--marriage" /> Marriage</span>
