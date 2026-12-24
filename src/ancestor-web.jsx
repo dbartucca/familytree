@@ -47,6 +47,19 @@ function cleanName(value) {
     .join("");
 }
 
+function chartNameParts(person) {
+  const first = cleanName(person.first_name);
+  const middle = cleanName(person.middle_name);
+  const last = cleanName(person.last_name || person.married_name);
+  const middleInitial = middle ? `${middle.charAt(0)}.` : "";
+  const suffix = cleanName(person.suffix);
+  return {
+    firstInitial: first ? `${first.charAt(0)}.` : "",
+    fullGiven: [first, middleInitial].filter(Boolean).join(" "),
+    surnameLine: [last, suffix].filter(Boolean).join(" "),
+  };
+}
+
 function fullName(person) {
   if (!person) return "Unknown";
   return [person.first_name, person.middle_name, person.last_name, person.suffix]
@@ -229,6 +242,7 @@ function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
 function PersonCard({ node, isRoot, onOpen }) {
   const person = node.person;
   const label = fullName(person);
+  const nameParts = chartNameParts(person);
   const [photoState, setPhotoState] = useState({
     personId: person.id,
     extension: "jpg",
@@ -241,10 +255,11 @@ function PersonCard({ node, isRoot, onOpen }) {
   const photoId = `ancestor-photo-${String(node.key).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photo.extension}`;
   const nameX = hasPhoto ? 62 : 14;
-  const nameLimit = hasPhoto ? 13 : 21;
-  const displayName = label.length > nameLimit
-    ? `${label.slice(0, nameLimit - 1)}…`
-    : label;
+  const nameWidth = NODE_WIDTH - nameX - 14;
+  const givenLine = nameParts.fullGiven || nameParts.surnameLine || "Unknown";
+  const surnameLine = nameParts.fullGiven ? nameParts.surnameLine : "";
+  const givenWidth = Math.min(nameWidth, givenLine.length * 6.2);
+  const surnameWidth = Math.min(nameWidth, surnameLine.length * 6.2);
 
   function onPhotoError() {
     setPhotoState((current) => {
@@ -295,8 +310,15 @@ function PersonCard({ node, isRoot, onOpen }) {
         </>
       )}
       <circle className="ancestor-node__dot" cx={hasPhoto ? nameX + 2 : 16} cy="18" r="4" />
-      <text className="ancestor-node__name" x={nameX} y="41">{displayName}</text>
-      <text className="ancestor-node__dates" x={nameX} y="62">
+      <text className="ancestor-node__name" x={nameX} y={surnameLine ? 39 : 46} textLength={givenWidth} lengthAdjust="spacingAndGlyphs">
+        {givenLine}
+      </text>
+      {surnameLine && (
+        <text className="ancestor-node__name" x={nameX} y="53" textLength={surnameWidth} lengthAdjust="spacingAndGlyphs">
+          {surnameLine}
+        </text>
+      )}
+      <text className="ancestor-node__dates" x={nameX} y="68">
         {hasPhoto ? compactLifeDates(person) : lifeDates(person)}
       </text>
       <text className="ancestor-node__detail" x={NODE_WIDTH - 14} y="19" textAnchor="end">
@@ -311,18 +333,29 @@ function FanChart({ chart, scale, onOpen }) {
 
   return chart.nodes.slice(1).map((node) => {
     const personName = fullName(node.person);
+    const nameParts = chartNameParts(node.person);
     const tangent = (node.midAngle * 180) / Math.PI + 90;
     const textAngle = tangent > 90 && tangent < 270 ? tangent + 180 : tangent;
     const screenArcLength = node.arcLength * scale;
-    const showLabel = screenArcLength >= 64;
+    const availableTextWidth = screenArcLength - 12;
+    const radialRoom = FAN_RING_WIDTH * scale - 4;
+    const labelLines = [];
+    if (nameParts.surnameLine && nameParts.surnameLine.length * 6.2 <= availableTextWidth) {
+      labelLines.push(nameParts.surnameLine);
+      if (radialRoom >= 22 && nameParts.firstInitial && nameParts.firstInitial.length * 6.2 <= availableTextWidth) {
+        labelLines.unshift(nameParts.firstInitial);
+      }
+      if (radialRoom >= 22 && nameParts.fullGiven && nameParts.fullGiven.length * 6.2 <= availableTextWidth) {
+        labelLines[0] = nameParts.fullGiven;
+      }
+    } else if (!nameParts.surnameLine && nameParts.fullGiven.length * 6.2 <= availableTextWidth) {
+      labelLines.push(nameParts.fullGiven);
+    }
+    const showLabel = labelLines.length > 0;
     const showDates = showLabel
       && Boolean(node.person.birth_year || node.person.death_year)
       && screenArcLength >= 110
-      && FAN_RING_WIDTH * scale >= 28;
-    const maxNameLength = Math.max(4, Math.floor((screenArcLength - 12) / 7));
-    const label = personName.length > maxNameLength
-      ? `${personName.slice(0, maxNameLength - 1)}…`
-      : personName;
+      && radialRoom >= 32;
     const path = fanSectorPath(
       center,
       center,
@@ -359,15 +392,13 @@ function FanChart({ chart, scale, onOpen }) {
             textAnchor="middle"
             pointerEvents="none"
           >
-            <text
-              x="0"
-              y={showDates ? -1 / scale : 4 / scale}
-              fontSize={11 / scale}
-            >
-              {label}
-            </text>
+            {labelLines.map((line, index) => (
+              <text key={line} x="0" y={(labelLines.length === 1 ? (showDates ? -3 : 4) : index === 0 ? -5 : 7) / scale} fontSize={11 / scale}>
+                {line}
+              </text>
+            ))}
             {showDates && (
-              <text className="ancestor-fan-sector__dates" x="0" y={10 / scale} fontSize={8 / scale}>
+              <text className="ancestor-fan-sector__dates" x="0" y={(labelLines.length === 1 ? 9 : 17) / scale} fontSize={8 / scale}>
                 {lifeDates(node.person)}
               </text>
             )}
@@ -415,7 +446,9 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
       </div>
       <dl className="ancestor-person-panel__facts">
         <div><dt>Born</dt><dd>{formatPersonDate(person, "birth")}</dd></div>
-        <div><dt>Died</dt><dd>{formatPersonDate(person, "death")}</dd></div>
+        {(person.death_year || person.death_month || person.death_day) && (
+          <div><dt>Died</dt><dd>{formatPersonDate(person, "death")}</dd></div>
+        )}
         {person.married_name && <div><dt>Married name</dt><dd>{person.married_name}</dd></div>}
         {person.military && <div><dt>Military</dt><dd>{person.military}</dd></div>}
       </dl>
