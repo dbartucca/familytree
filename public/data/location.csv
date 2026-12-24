@@ -1,208 +1,208 @@
-location_id,country,state,county,town,village,alternative,details
-2,US,Massachusetts,Norfolk,Norwood,,,St. Catherine of Sienna Catholic Church
-3,US,Massachusetts,Norfolk,Norwood,,,Norwood Hospital
-4,US,Massachusetts,Suffolk,Boston,Brighton,,St. Gabriel's Catholic Church
-5,IE,Lietrim,,Dromod,,,
-6,US,Massachusetts,Suffolk,Boston,Brighton,,St. Elizabeth's Hospital
-7,IE,Dublin,,Dublin,,,
-8,US,Massachusetts,Middlesex,Newton,,,Brigham & Women's Hospital
-9,US,West Virginia,,Matoaka,,,
-10,GB,England,London,London,,,
-11,IT,Calabria,,Filadelfia,,,
-12,IE,Donegal,,Ballyshannon,Creevy,,
-13,IE,Galway,,Moycullen,,,
-14,IE,Donegal,,Ballyshannon,,,
-15,IE,Galway,,Clifden,,,
-16,US,Massachusetts,Suffolk,Boston,Dorchester,,
-17,US,Massachusetts,,,,,
-18,US,Massachusetts,Middlesex,Watertown,,,
-19,IE,Munster,,Cross Downey,,,
-20,IE,Westmeath,,Mount Temple,,,
-21,IE,Donegal,,Corker,,,
-22,IE,Donegal,,Petticco,,,
-23,IE,Cavan,,Cloughbolly,,,
-24,IE,Donegal,,Ballymunterhiggin,,,
-25,US,Rhode Island,Providence,Providence,,,
-26,US,New Hampshire,Merrimack,Concord,,,
-27,US,Massachusetts,Middlesex,Everett,,,
-28,IE,Munster,,Waterford,,,
-29,US,Suffolk,Chelsea,,,,
-30,CA,Nova Scotia,,Halifax,,,
-31,US,Maine,,,,,
-32,CA,Nova Scotia,Antigonish,,,,
-33,US,Rhode Island,Providence,Providence,,,Women & Infants Hospital of Rhode Island
-34,US,Maine,Kennebec,Hallowell,,,
-35,CA,Nova Scotia,,Soldiers Cove,,,
-36,GB,Scotland,,,,,
-37,GB,Scotland,,Inverae Angulshire,,,
-38,CA,New Brunswick,,,,,
-39,US,Maine,,Edgecomb,,,
-40,FR,,,,,,
-41,US,Maine,,Newcastle,,,
-42,US,Maine,,Sheepscot,,,
-43,US,Maine,,Freetown,,,
-44,US,Maine,,Lincoln,,,
-45,US,Massachusetts,,Gloucester,,,
-46,US,Massachusetts,,Dorset,,,
-47,US,Massachusetts,Norfolk,Weymouth,,,
-48,GB,England,Bedfordshire,Cranfield,,,
-49,GB,England,Bedfordshire,Wooten,,,
-50,GB,England,Buckinghampshire,,,,
-51,US,Massachusetts,Essex,Ipswich,,,
-52,GB,England,Lancashire,Burnley,,,
-53,GB,England,Berkshire,Windsor,,,
-54,GB,England,London,London,St. Michael Corn,,
-55,GB,England,,Berkamosted,,,
-56,GB,England,Ipswich,St. Lawrence,,,
-57,IE,Dublin,,St. Edmundsbury,,,
-58,GB,England,Yorkshire,Yorkshire,,,
-59,GB,England,Suffolk,,,,
-60,GB,England,Suffolk,St. James,,,
-61,GB,England,Nottinghamshire,Everton,,,
-62,GB,England,Yorkshire,,,,
-63,GB,England,Devenshire,,,,
-64,GB,England,Devenshire,Leigh,,,
-65,GB,England,Somerset,,,,
-66,GB,England,Somerset,Hestercombe,,,
-67,GB,England,Wiltshire,,,,
-68,GB,England,Somerset,Chipleigh,,,
-69,GB,England,Cornwall,Killigrath,,,
-70,GB,England,Oxfordshire,,,,
-71,GB,England,Sussex,Arundel,,,
-72,GB,England,Cornwall,Colquite,,,
-73,GB,England,Oxfordshire,Cassington,,,
-74,GB,England,,,,,
-75,GB,England,Hampshire,Christchurch,,,
-76,SP,Castile and Leon,,Burgos,,,
-77,GB,England,London,London,,,Palace of Westminster
-78,SP,Castile and Leon,,Peleas de Arriba,,,
-79,SP,Catalonia,,Barcelona,,,
-80,SP,Catalonia,,Barcelona,Rodez,Viscounty of Rodez,
-81,FR,Normandy,Manche,Cotentin,,,
-82,SP,,,Lara de los Infantes,,,
-83,FR,Occitanie,Pyrenees-Orientale,Prades,,,
-84,FR,Burgundy,,Besancon,,,
-85,SP,Galicia,,Compostela,,,
-86,FR,Burgundy,Cote d'Or,Semur,,,
-87,FR,Paris,Paris,Paris,,,
-88,DE,Saxony,,Enger,,,
-89,FR,Normandy,,Vermandois,,,
-90,FR,Aisne,,Boahin,,Picaardie,
-91,DE,,,Hornback,,Prussia,
-92,FR,Languedoc,Haute Garrone,Toulouse,,,
-93,DE,Languedoc,,Swabia,,,
-94,FR,Aisne,,Laon,,,
-95,BE,Wallonia,,Liege,Landen,Austrasia,
-96,BE,Wallonia,,Liege,,Austrasia,
-97,BE,Wallonia,,Liege,Metz,Austrasia,
-98,FR,Neustria,,,,,
-99,FR,Marne,,Reims,,,
-100,BE,Wallonia,Hainaut,Tournai,,,
-101,DE,Thuringia,,,,,
-102,DE,North-Rhine Westphalia,,,,,
-103,DE,North-Rhine Westphalia,,Westphalia,,,
-104,DE,Saxony,,,,,
-105,FR,,,,,Austrasia,
-106,DE,North-Rhine Westphalia,,Cologne,,,
-107,DE,Franconia,,,,,
-108,DE,Saxony,,,,,
-109,FR,Moselle,,,,Austrasia,
-110,IT,Latium,Rome,Rome,,,
-111,DE,North-Rhine Westphalia,,Cologne,Aachen,,
-112,DE,Rhineland-Palatinate,Mainz-Bingen,Ingelhein,,,
-113,FR,Rhone,Lyon,Treves,,,
-114,BE,Wallonia,,Liege,Heristal,,
-115,FR,Rhone,Arles,Arles,,,
-116,FR,Loiret,Orleans,Orleans,,,
-117,FR,Vienne,Poitiers,Poitiers,,,
-118,FR,Vienne,Poitiers,Chasseneuil-du-Poitou,,Cassinogilum,
-119,SP,Austurias,,Oviedo,,,
-120,SP,,,,,,
-121,FR,Normandy,,Rouen,,,
-122,FR,Normandy,,Fecamp,,,
-123,GB,,,,,Alemania,
-124,,,,,,,Hall of Ramida
-125,FR,Occitanie,Aude,Narbonne,,,
-126,FR,Rhone,Savoie,Saint-Jean-de-Maurienne,,,
-127,IT,Turin,,Carignano,,,
-128,NE,South Holland,,Vlaardingen,,,
-129,FR,Dordogne,,Champagne-et-Fontaine,,,
-130,US,Nevada,Clark,Las Vegas,,,
-131,US,Massachusetts,Plymouth,Plymouth,,,
-132,US,South Carolina,Charleston,Charleston,,,
-133,US,Massachusetts,,,,,
-134,US,New Hampshire,Hillsborough,Nashua,,,
-135,US,Massachusetts,Middlesex,Framingham,,,
-136,IE,Cavan,,Beahy,,,
-137,US,Rhode Island,Providence,Smithfield,,,
-138,IE,Donegal,,Donegal Bay,,,
-139,CA,Nova Scotia,,Cape Breton,,,
-140,US,Massachusetts,Essex,Lynn,,,
-141,US,Massachusetts,Essex,Essex,,,
-142,US,Massachusetts,Essex,Salem,,,
-143,GB,England,Suffolk,Edmonds,,,
-144,GB,England,Gloucestershire,Gloucester,,,
-145,GB,England,Berkshire,St. Mary's Reading,,,
-146,BE,Flemish Brabant,,Leuven,,,
-147,GB,England,Essex,Earls Colne,,,
-148,GB,England,Sussex,,,,
-149,GB,England,Worchestershire,Wychavon,Evesham,,
-150,GB,England,Herefordshire,Hereford,,,
-151,GB,Wales,Monmouthshire,Monmouth,,,Monmouth Castle
-152,GB,England,Nottinghamshire,Harby,,,
-153,GB,England,Cumberland,Burgh by Sands,,,
-154,FR,Somme,,Abbeville,,,
-155,SP,Castile and Leon,,Seville,,,
-156,FR,Rhone,Allier,Saint-Pont,,,
-157,SP,Castile and Leon,,Palencia,,,
-158,FR,Loire,,Tours,,,
-159,SP,Catalonia,,Barcelona,Sant Feliu de Buixalleu,,
-160,SP,Castile and Leon,Soria,Medinaceli,,,
-161,SP,Navarre,,Leyre,,,Monastery of San Salvador of Leyre
-162,SP,Catalonia,Osona,Saint Quirze de Besora,,,
-163,SP,Castile and Leon,,Saldana,,,
-164,SP,Castile and Leon,Leon,Grajal de Campos,,,
-165,SP,Toledo,,Toledo,,,
-166,FR,Burgundy,Cote d'Or,Fleurey-Sur-Ouche,,,
-167,FR,Essone,,Dourdan,,,
-168,DE,Saxony,,Quedlinburg,,,
-169,DE,Saxony,,Memleben,,,
-170,DE,Saxony,,Wallhausen,,,
-171,FR,Aisne,,Soissons,,,
-172,IT,Lombardy,,Milan,,,
-173,BE,Wallonia,Namur,Andenne,,,
-174,BE,Wallonia,,Nivelles,,,Abbey of Nivelles
-175,FR,Lorraine,Moselle,Metz,,,
-176,FR,Aisne,,Braines,,,
-177,FR,Lorraine,Moselle,Thionville,,,
-178,FR,Aisne,,Quierzy,,,
-179,BE,Wallonia,,Liege,Orp-le-Grand,,
-180,FR,Meuse,,Junille,,,
-181,FR,,,Melun,,,
-182,FR,,,,,Aquitaine,
-183,FR,Neustria,,Angers,,,
-184,PT,Viseu,,Viseu,,,
-185,SP,Castile and Leon,,Zamora,,,
-186,FR,Somme,,Picquigny,,,
-187,DE,Bavaria,,Bamburg,,,
-188,DE,Rhineland-Palatinate,West Eifel,Prum,,,
-189,FR,Oise,,Bethisy-Saint-Pierre,,,
-190,FR,Savoie,,,,Hermillon,
-191,FR,Pas-de-Calais,,Montruil,,,
-192,NE,Gelderland,,Nederhemert,,,
-193,US,Massachusetts,Suffolk,Boston,Brighton,,
-194,US,Massachusetts,Norfolk,Norwood,,,
-195,GB,England,,,,,
-196,GB,England,London,London,,,
-197,US,Rhode Island,,,,,
-198,US,,,,,,
-199,IE,,,,,,
-200,,,,,,Scandinavia,
-201,FR,Burgundy,,,,,
-202,BE,Wallonia,,Liege,Metz,Neustria,
-203,DE,,,,,Sicambria,
-204,DE,,,,,,
-205,,,,,,Alamannia,
-206,US,Massachusetts,Suffolk,Boston,,,
-207,FR,Occitanie,Herault,Gellone,,,
-208,FR,Normandy,,,,,
+location_id,country,state,county,town,village,alternative,details,latitude,longitude
+2,US,Massachusetts,Norfolk,Norwood,,,St. Catherine of Sienna Catholic Church,42.1945,-71.1995
+3,US,Massachusetts,Norfolk,Norwood,,,Norwood Hospital,42.1945,-71.1995
+4,US,Massachusetts,Suffolk,Boston,Brighton,,St. Gabriel's Catholic Church,42.3500,-71.1500
+5,IE,Lietrim,,Dromod,,,,53.8600,-7.9200
+6,US,Massachusetts,Suffolk,Boston,Brighton,,St. Elizabeth's Hospital,42.3500,-71.1500
+7,IE,Dublin,,Dublin,,,,53.3498,-6.2603
+8,US,Massachusetts,Middlesex,Newton,,,Brigham & Women's Hospital,42.3370,-71.2092
+9,US,West Virginia,,Matoaka,,,,37.4198,-81.2412
+10,GB,England,London,London,,,,51.5072,-0.1276
+11,IT,Calabria,,Filadelfia,,,,38.7800,16.2900
+12,IE,Donegal,,Ballyshannon,Creevy,,,54.5000,-8.1800
+13,IE,Galway,,Moycullen,,,,53.3400,-9.1800
+14,IE,Donegal,,Ballyshannon,,,,54.5000,-8.1800
+15,IE,Galway,,Clifden,,,,53.4900,-10.0200
+16,US,Massachusetts,Suffolk,Boston,Dorchester,,,42.3001,-71.0618
+17,US,Massachusetts,,,,,,42.3000,-71.8000
+18,US,Massachusetts,Middlesex,Watertown,,,,42.3709,-71.1828
+19,IE,Munster,,Cross Downey,,,,51.9000,-8.4000
+20,IE,Westmeath,,Mount Temple,,,,53.5500,-7.6300
+21,IE,Donegal,,Corker,,,,54.8000,-7.8000
+22,IE,Donegal,,Petticco,,,,54.8000,-7.7500
+23,IE,Cavan,,Cloughbolly,,,,53.9900,-7.1500
+24,IE,Donegal,,Ballymunterhiggin,,,,54.9500,-7.5000
+25,US,Rhode Island,Providence,Providence,,,,41.8240,-71.4128
+26,US,New Hampshire,Merrimack,Concord,,,,43.2081,-71.5376
+27,US,Massachusetts,Middlesex,Everett,,,,42.4084,-71.0537
+28,IE,Munster,,Waterford,,,,52.2593,-7.1101
+29,US,Suffolk,Chelsea,,,,,42.3600,-71.0600
+30,CA,Nova Scotia,,Halifax,,,,44.6488,-63.5752
+31,US,Maine,,,,,,45.3000,-69.0000
+32,CA,Nova Scotia,Antigonish,,,,,45.6226,-61.9980
+33,US,Rhode Island,Providence,Providence,,,Women & Infants Hospital of Rhode Island,41.8240,-71.4128
+34,US,Maine,Kennebec,Hallowell,,,,44.2853,-69.7909
+35,CA,Nova Scotia,,Soldiers Cove,,,,45.9800,-60.4500
+36,GB,Scotland,,,,,,56.5000,-4.2000
+37,GB,Scotland,,Inverae Angulshire,,,,56.5000,-4.2000
+38,CA,New Brunswick,,,,,,46.5000,-66.5000
+39,US,Maine,,Edgecomb,,,,43.9584,-69.6264
+40,FR,,,,,,,46.6000,2.2000
+41,US,Maine,,Newcastle,,,,44.0326,-69.5331
+42,US,Maine,,Sheepscot,,,,44.0140,-69.6200
+43,US,Maine,,Freetown,,,,44.0000,-69.6000
+44,US,Maine,,Lincoln,,,,45.3623,-68.5050
+45,US,Massachusetts,,Gloucester,,,,42.6159,-70.6619
+46,US,Massachusetts,,Dorset,,,,42.3000,-71.8000
+47,US,Massachusetts,Norfolk,Weymouth,,,,42.2181,-70.9410
+48,GB,England,Bedfordshire,Cranfield,,,,52.0700,-0.6100
+49,GB,England,Bedfordshire,Wooten,,,,52.0500,-0.5500
+50,GB,England,Buckinghampshire,,,,,51.8000,-0.8000
+51,US,Massachusetts,Essex,Ipswich,,,,42.6792,-70.8412
+52,GB,England,Lancashire,Burnley,,,,53.7890,-2.2480
+53,GB,England,Berkshire,Windsor,,,,51.4817,-0.6130
+54,GB,England,London,London,St. Michael Corn,,,51.5100,-0.1200
+55,GB,England,,Berkamosted,,,,51.7600,-0.5650
+56,GB,England,Ipswich,St. Lawrence,,,,52.0500,1.1500
+57,IE,Dublin,,St. Edmundsbury,,,,53.3498,-6.2603
+58,GB,England,Yorkshire,Yorkshire,,,,53.9000,-1.2000
+59,GB,England,Suffolk,,,,,52.2000,1.0000
+60,GB,England,Suffolk,St. James,,,,52.1000,0.7000
+61,GB,England,Nottinghamshire,Everton,,,,53.0000,-0.9000
+62,GB,England,Yorkshire,,,,,53.9000,-1.2000
+63,GB,England,Devenshire,,,,,52.5000,-1.5000
+64,GB,England,Devenshire,Leigh,,,,50.7500,-3.6500
+65,GB,England,Somerset,,,,,51.1000,-2.9000
+66,GB,England,Somerset,Hestercombe,,,,51.0300,-3.1000
+67,GB,England,Wiltshire,,,,,51.3000,-1.9000
+68,GB,England,Somerset,Chipleigh,,,,51.1000,-2.9000
+69,GB,England,Cornwall,Killigrath,,,,50.3000,-5.1000
+70,GB,England,Oxfordshire,,,,,51.7500,-1.2500
+71,GB,England,Sussex,Arundel,,,,50.8542,-0.5538
+72,GB,England,Cornwall,Colquite,,,,50.5500,-4.6500
+73,GB,England,Oxfordshire,Cassington,,,,51.7800,-1.3600
+74,GB,England,,,,,,52.5000,-1.5000
+75,GB,England,Hampshire,Christchurch,,,,50.7350,-1.7780
+76,SP,Castile and Leon,,Burgos,,,,42.3440,-3.6969
+77,GB,England,London,London,,,Palace of Westminster,51.5072,-0.1276
+78,SP,Castile and Leon,,Peleas de Arriba,,,,41.1800,-5.7000
+79,SP,Catalonia,,Barcelona,,,,41.3874,2.1686
+80,SP,Catalonia,,Barcelona,Rodez,Viscounty of Rodez,,44.3500,2.5700
+81,FR,Normandy,Manche,Cotentin,,,,49.5000,-1.5000
+82,SP,,,Lara de los Infantes,,,,42.1000,-3.4500
+83,FR,Occitanie,Pyrenees-Orientale,Prades,,,,42.6200,2.4200
+84,FR,Burgundy,,Besancon,,,,47.2378,6.0241
+85,SP,Galicia,,Compostela,,,,42.8782,-8.5448
+86,FR,Burgundy,Cote d'Or,Semur,,,,47.4900,4.3300
+87,FR,Paris,Paris,Paris,,,,48.8566,2.3522
+88,DE,Saxony,,Enger,,,,52.1400,8.5600
+89,FR,Normandy,,Vermandois,,,,49.0000,0.5000
+90,FR,Aisne,,Boahin,,Picaardie,,49.8000,2.8000
+91,DE,,,Hornback,,Prussia,,52.5000,13.4000
+92,FR,Languedoc,Haute Garrone,Toulouse,,,,43.6047,1.4442
+93,DE,Languedoc,,Swabia,,,,51.2000,10.4000
+94,FR,Aisne,,Laon,,,,49.5647,3.6200
+95,BE,Wallonia,,Liege,Landen,Austrasia,,49.0000,6.5000
+96,BE,Wallonia,,Liege,,Austrasia,,49.0000,6.5000
+97,BE,Wallonia,,Liege,Metz,Austrasia,,49.0000,6.5000
+98,FR,Neustria,,,,,,49.0000,1.5000
+99,FR,Marne,,Reims,,,,49.2583,4.0317
+100,BE,Wallonia,Hainaut,Tournai,,,,50.6056,3.3882
+101,DE,Thuringia,,,,,,50.9000,11.0000
+102,DE,North-Rhine Westphalia,,,,,,51.4000,7.5000
+103,DE,North-Rhine Westphalia,,Westphalia,,,,51.4000,7.5000
+104,DE,Saxony,,,,,,51.0000,13.4000
+105,FR,,,,,Austrasia,,49.0000,6.5000
+106,DE,North-Rhine Westphalia,,Cologne,,,,50.9375,6.9603
+107,DE,Franconia,,,,,,49.8000,10.5000
+108,DE,Saxony,,,,,,51.0000,13.4000
+109,FR,Moselle,,,,Austrasia,,49.0000,6.5000
+110,IT,Latium,Rome,Rome,,,,41.9028,12.4964
+111,DE,North-Rhine Westphalia,,Cologne,Aachen,,,50.7753,6.0839
+112,DE,Rhineland-Palatinate,Mainz-Bingen,Ingelhein,,,,49.9740,8.0600
+113,FR,Rhone,Lyon,Treves,,,,45.7640,4.8357
+114,BE,Wallonia,,Liege,Heristal,,,50.6326,5.5797
+115,FR,Rhone,Arles,Arles,,,,43.6768,4.6303
+116,FR,Loiret,Orleans,Orleans,,,,47.9029,1.9093
+117,FR,Vienne,Poitiers,Poitiers,,,,46.5802,0.3404
+118,FR,Vienne,Poitiers,Chasseneuil-du-Poitou,,Cassinogilum,,46.6500,0.3700
+119,SP,Austurias,,Oviedo,,,,43.3614,-5.8494
+120,SP,,,,,,,40.2000,-3.7000
+121,FR,Normandy,,Rouen,,,,49.4432,1.0993
+122,FR,Normandy,,Fecamp,,,,49.7579,0.3746
+123,GB,,,,,Alemania,,51.0000,10.0000
+124,,,,,,,Hall of Ramida,,
+125,FR,Occitanie,Aude,Narbonne,,,,43.1843,3.0031
+126,FR,Rhone,Savoie,Saint-Jean-de-Maurienne,,,,45.2780,6.3490
+127,IT,Turin,,Carignano,,,,44.9100,7.6700
+128,NE,South Holland,,Vlaardingen,,,,51.9125,4.3417
+129,FR,Dordogne,,Champagne-et-Fontaine,,,,45.3500,0.3500
+130,US,Nevada,Clark,Las Vegas,,,,36.1699,-115.1398
+131,US,Massachusetts,Plymouth,Plymouth,,,,41.9584,-70.6673
+132,US,South Carolina,Charleston,Charleston,,,,32.7765,-79.9311
+133,US,Massachusetts,,,,,,42.3000,-71.8000
+134,US,New Hampshire,Hillsborough,Nashua,,,,42.7654,-71.4676
+135,US,Massachusetts,Middlesex,Framingham,,,,42.2793,-71.4162
+136,IE,Cavan,,Beahy,,,,54.0000,-7.3000
+137,US,Rhode Island,Providence,Smithfield,,,,41.9214,-71.5301
+138,IE,Donegal,,Donegal Bay,,,,54.5000,-8.5000
+139,CA,Nova Scotia,,Cape Breton,,,,46.1000,-60.7000
+140,US,Massachusetts,Essex,Lynn,,,,42.4668,-70.9495
+141,US,Massachusetts,Essex,Essex,,,,42.6500,-70.8500
+142,US,Massachusetts,Essex,Salem,,,,42.5195,-70.8967
+143,GB,England,Suffolk,Edmonds,,,,51.5000,-0.1000
+144,GB,England,Gloucestershire,Gloucester,,,,51.8642,-2.2382
+145,GB,England,Berkshire,St. Mary's Reading,,,,51.4543,-0.9781
+146,BE,Flemish Brabant,,Leuven,,,,50.8798,4.7005
+147,GB,England,Essex,Earls Colne,,,,51.9270,0.7010
+148,GB,England,Sussex,,,,,50.9000,-0.4000
+149,GB,England,Worchestershire,Wychavon,Evesham,,,52.0924,-1.9489
+150,GB,England,Herefordshire,Hereford,,,,52.0567,-2.7160
+151,GB,Wales,Monmouthshire,Monmouth,,,Monmouth Castle,51.8116,-2.7136
+152,GB,England,Nottinghamshire,Harby,,,,52.9000,-0.9000
+153,GB,England,Cumberland,Burgh by Sands,,,,54.9200,-3.1600
+154,FR,Somme,,Abbeville,,,,50.1052,1.8352
+155,SP,Castile and Leon,,Seville,,,,37.3891,-5.9845
+156,FR,Rhone,Allier,Saint-Pont,,,,46.4000,3.2000
+157,SP,Castile and Leon,,Palencia,,,,42.0096,-4.5288
+158,FR,Loire,,Tours,,,,47.3941,0.6848
+159,SP,Catalonia,,Barcelona,Sant Feliu de Buixalleu,,,41.8300,2.5800
+160,SP,Castile and Leon,Soria,Medinaceli,,,,41.1700,-2.4300
+161,SP,Navarre,,Leyre,,,Monastery of San Salvador of Leyre,42.6300,-1.2000
+162,SP,Catalonia,Osona,Saint Quirze de Besora,,,,42.1000,2.2200
+163,SP,Castile and Leon,,Saldana,,,,42.5200,-4.7400
+164,SP,Castile and Leon,Leon,Grajal de Campos,,,,42.3200,-5.0200
+165,SP,Toledo,,Toledo,,,,39.8628,-4.0273
+166,FR,Burgundy,Cote d'Or,Fleurey-Sur-Ouche,,,,47.3100,4.8600
+167,FR,Essone,,Dourdan,,,,48.5300,2.0100
+168,DE,Saxony,,Quedlinburg,,,,51.7900,11.1400
+169,DE,Saxony,,Memleben,,,,51.2800,11.5000
+170,DE,Saxony,,Wallhausen,,,,51.4600,11.2000
+171,FR,Aisne,,Soissons,,,,49.3817,3.3236
+172,IT,Lombardy,,Milan,,,,45.4642,9.1900
+173,BE,Wallonia,Namur,Andenne,,,,50.4894,5.0951
+174,BE,Wallonia,,Nivelles,,,Abbey of Nivelles,50.5983,4.3285
+175,FR,Lorraine,Moselle,Metz,,,,49.1193,6.1757
+176,FR,Aisne,,Braines,,,,49.3500,3.5300
+177,FR,Lorraine,Moselle,Thionville,,,,49.3587,6.1681
+178,FR,Aisne,,Quierzy,,,,49.5700,3.1400
+179,BE,Wallonia,,Liege,Orp-le-Grand,,,50.7000,4.9900
+180,FR,Meuse,,Junille,,,,49.5000,5.5000
+181,FR,,,Melun,,,,48.5400,2.6600
+182,FR,,,,,Aquitaine,,44.5000,0.3000
+183,FR,Neustria,,Angers,,,,47.4784,-0.5632
+184,PT,Viseu,,Viseu,,,,40.6610,-7.9097
+185,SP,Castile and Leon,,Zamora,,,,41.5035,-5.7467
+186,FR,Somme,,Picquigny,,,,49.9400,2.1400
+187,DE,Bavaria,,Bamburg,,,,49.9000,10.9000
+188,DE,Rhineland-Palatinate,West Eifel,Prum,,,,50.2100,6.4200
+189,FR,Oise,,Bethisy-Saint-Pierre,,,,49.3000,2.8000
+190,FR,Savoie,,,,Hermillon,,45.2800,6.3500
+191,FR,Pas-de-Calais,,Montruil,,,,50.4600,1.7600
+192,NE,Gelderland,,Nederhemert,,,,51.7600,5.1800
+193,US,Massachusetts,Suffolk,Boston,Brighton,,,42.3500,-71.1500
+194,US,Massachusetts,Norfolk,Norwood,,,,42.1945,-71.1995
+195,GB,England,,,,,,52.5000,-1.5000
+196,GB,England,London,London,,,,51.5072,-0.1276
+197,US,Rhode Island,,,,,,41.7000,-71.6000
+198,US,,,,,,,39.5000,-98.3500
+199,IE,,,,,,,53.2000,-8.0000
+200,,,,,,Scandinavia,,62.0000,15.0000
+201,FR,Burgundy,,,,,,47.1000,4.8000
+202,BE,Wallonia,,Liege,Metz,Neustria,,49.0000,1.5000
+203,DE,,,,,Sicambria,,51.0000,9.0000
+204,DE,,,,,,,51.2000,10.4000
+205,,,,,,Alamannia,,48.2000,9.0000
+206,US,Massachusetts,Suffolk,Boston,,,,42.3601,-71.0589
+207,FR,Occitanie,Herault,Gellone,,,,43.7300,3.5500
+208,FR,Normandy,,,,,,49.0000,0.5000
