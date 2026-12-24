@@ -8,6 +8,9 @@ const NODE_WIDTH = 154;
 const NODE_HEIGHT = 84;
 const COLUMN_GAP = 174;
 const ROW_GAP = 174;
+const FAN_CENTER_RADIUS = 64;
+const FAN_RING_WIDTH = 34;
+const FAN_RING_GAP = 3;
 
 function fetchCsv(url) {
   return new Promise((resolve, reject) => {
@@ -89,6 +92,106 @@ function buildWeb(root, peopleById, generations) {
   return { rows, links, width, height };
 }
 
+function buildFan(root, peopleById) {
+  const rows = [[]];
+  const nodes = [];
+  const ancestorIds = new Set();
+
+  function add(person, depth, path, pathIds, side, startAngle, endAngle) {
+    const node = { key: path, person, depth, side, x: 0, y: 0 };
+    if (!rows[depth]) rows[depth] = [];
+    rows[depth].push(node);
+    nodes.push(node);
+    if (depth > 0) ancestorIds.add(person.id);
+    if (depth > 0) {
+      node.startAngle = startAngle;
+      node.endAngle = endAngle;
+      node.innerRadius = FAN_CENTER_RADIUS + (depth - 1) * (FAN_RING_WIDTH + FAN_RING_GAP);
+      node.outerRadius = node.innerRadius + FAN_RING_WIDTH;
+      node.midAngle = (startAngle + endAngle) / 2;
+      node.midRadius = (node.innerRadius + node.outerRadius) / 2;
+      node.arcLength = (endAngle - startAngle) * node.midRadius;
+      node.x = node.midRadius * Math.cos(node.midAngle);
+      node.y = node.midRadius * Math.sin(node.midAngle);
+    }
+
+    const parents = [
+      [person.father_id, "father"],
+      [person.mother_id, "mother"],
+    ].filter(([parentId]) => parentId && !pathIds.has(parentId))
+      .map(([parentId, parentSide]) => ({ person: peopleById.get(parentId), side: parentSide }))
+      .filter(({ person: parent }) => parent);
+    if (!parents.length) return;
+    const parentSpan = (endAngle - startAngle) / parents.length;
+
+    parents.forEach(({ person: parent, side: parentSide }, index) => {
+      const nextPathIds = new Set(pathIds);
+      nextPathIds.add(parent.id);
+      const parentStart = startAngle + index * parentSpan;
+      add(
+        parent,
+        depth + 1,
+        `${path}.${parentSide}`,
+        nextPathIds,
+        parentSide,
+        parentStart,
+        parentStart + parentSpan,
+      );
+    });
+  }
+
+  add(root, 0, String(root.id), new Set([root.id]), null, -Math.PI / 2, (3 * Math.PI) / 2);
+  const maxDepth = rows.length - 1;
+  const outerRadius = maxDepth
+    ? FAN_CENTER_RADIUS + maxDepth * (FAN_RING_WIDTH + FAN_RING_GAP)
+    : FAN_CENTER_RADIUS;
+  const padding = NODE_WIDTH / 2 + 20;
+  const size = (outerRadius + padding) * 2;
+  const center = size / 2;
+  nodes[0].x = center;
+  nodes[0].y = center;
+  nodes.slice(1).forEach((node) => {
+    node.x += center;
+    node.y += center;
+  });
+
+  return { nodes, maxDepth, knownAncestors: ancestorIds.size, width: size, height: size };
+}
+
+function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
+  const point = (radius, angle) => ({
+    x: cx + radius * Math.cos(angle),
+    y: cy + radius * Math.sin(angle),
+  });
+  const startOuter = point(outerRadius, startAngle);
+  const endOuter = point(outerRadius, endAngle);
+  const endInner = point(innerRadius, endAngle);
+  const startInner = point(innerRadius, startAngle);
+  if (endAngle - startAngle >= 2 * Math.PI - 1e-6) {
+    const middleAngle = (startAngle + endAngle) / 2;
+    const middleOuter = point(outerRadius, middleAngle);
+    const middleInner = point(innerRadius, middleAngle);
+    return [
+      `M ${startOuter.x} ${startOuter.y}`,
+      `A ${outerRadius} ${outerRadius} 0 0 1 ${middleOuter.x} ${middleOuter.y}`,
+      `A ${outerRadius} ${outerRadius} 0 0 1 ${endOuter.x} ${endOuter.y}`,
+      `L ${endInner.x} ${endInner.y}`,
+      `A ${innerRadius} ${innerRadius} 0 0 0 ${middleInner.x} ${middleInner.y}`,
+      `A ${innerRadius} ${innerRadius} 0 0 0 ${startInner.x} ${startInner.y}`,
+      "Z",
+    ].join(" ");
+  }
+  const largeArc = endAngle - startAngle > Math.PI ? 1 : 0;
+
+  return [
+    `M ${startOuter.x} ${startOuter.y}`,
+    `A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${endOuter.x} ${endOuter.y}`,
+    `L ${endInner.x} ${endInner.y}`,
+    `A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${startInner.x} ${startInner.y}`,
+    "Z",
+  ].join(" ");
+}
+
 function PersonCard({ node, isRoot, onChoose }) {
   const person = node.person;
   const label = fullName(person);
@@ -121,10 +224,65 @@ function PersonCard({ node, isRoot, onChoose }) {
   );
 }
 
+function FanChart({ chart, onChoose }) {
+  const center = chart.width / 2;
+
+  return chart.nodes.slice(1).map((node) => {
+    const personName = fullName(node.person);
+    const tangent = (node.midAngle * 180) / Math.PI + 90;
+    const textAngle = tangent > 90 && tangent < 270 ? tangent + 180 : tangent;
+    const showLabel = node.arcLength >= 78;
+    const path = fanSectorPath(
+      center,
+      center,
+      node.innerRadius,
+      node.outerRadius,
+      node.startAngle,
+      node.endAngle,
+    );
+
+    return (
+      <g
+        key={node.key}
+        className="ancestor-fan-sector"
+        role="button"
+        tabIndex={0}
+        aria-label={`Center the ancestor web on ${personName}, ${node.depth} generations back`}
+        onClick={() => onChoose(node.person.id)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onChoose(node.person.id);
+          }
+        }}
+      >
+        <title>{`${personName} · ${node.depth} generations back`}</title>
+        <path
+          className={node.person.gender === "F" ? "ancestor-fan-sector__shape ancestor-fan-sector__shape--female" : "ancestor-fan-sector__shape"}
+          d={path}
+        />
+        {showLabel && (
+          <text
+            className="ancestor-fan-sector__label"
+            x={node.x}
+            y={node.y}
+            transform={`rotate(${textAngle} ${node.x} ${node.y})`}
+            textAnchor="middle"
+            dominantBaseline="middle"
+          >
+            {personName.length > 18 ? `${personName.slice(0, 17)}…` : personName}
+          </text>
+        )}
+      </g>
+    );
+  });
+}
+
 export default function AncestorWeb() {
   const [people, setPeople] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [generations, setGenerations] = useState(3);
+  const [viewMode, setViewMode] = useState("web");
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -173,7 +331,14 @@ export default function AncestorWeb() {
     () => selectedPerson ? buildWeb(selectedPerson, peopleById, generations) : null,
     [selectedPerson, peopleById, generations],
   );
-  const knownAncestors = web
+  const fan = useMemo(
+    () => selectedPerson ? buildFan(selectedPerson, peopleById) : null,
+    [selectedPerson, peopleById],
+  );
+  const activeLayout = viewMode === "fan" ? fan : web;
+  const knownAncestors = viewMode === "fan"
+    ? fan?.knownAncestors || 0
+    : web
     ? new Set(web.rows.flat().filter((node) => node.depth > 0 && node.person).map((node) => node.person.id)).size
     : 0;
   const results = useMemo(() => {
@@ -185,26 +350,31 @@ export default function AncestorWeb() {
       .slice(0, 8);
   }, [people, query]);
 
-  const fitView = useCallback(() => {
+  const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
-    if (!container || !web) return;
+    if (!container || !activeLayout) return;
+    const fanFocusRadius = viewMode === "fan" && !showAll
+      ? FAN_CENTER_RADIUS + Math.min(fan.maxDepth, 8) * (FAN_RING_WIDTH + FAN_RING_GAP) + NODE_WIDTH / 2 + 20
+      : null;
+    const fitWidth = fanFocusRadius ? fanFocusRadius * 2 : activeLayout.width;
+    const fitHeight = fanFocusRadius ? fanFocusRadius * 2 : activeLayout.height;
     const scale = Math.min(
-      (container.clientWidth - 64) / web.width,
-      (container.clientHeight - 80) / web.height,
+      (container.clientWidth - 64) / fitWidth,
+      (container.clientHeight - 80) / fitHeight,
       1,
     );
     setView({
       scale,
-      x: (container.clientWidth - web.width * scale) / 2,
-      y: (container.clientHeight - web.height * scale) / 2,
+      x: container.clientWidth / 2 - (activeLayout.width / 2) * scale,
+      y: container.clientHeight / 2 - (activeLayout.height / 2) * scale,
     });
-  }, [web]);
+  }, [activeLayout, fan, viewMode]);
 
   useEffect(() => {
     fitView();
     const container = containerRef.current;
     if (!container) return undefined;
-    const observer = new ResizeObserver(fitView);
+    const observer = new ResizeObserver(() => fitView());
     observer.observe(container);
     return () => observer.disconnect();
   }, [fitView]);
@@ -218,7 +388,7 @@ export default function AncestorWeb() {
   }
 
   function onPointerDown(event) {
-    if (event.button !== 0 || event.target.closest(".ancestor-node")) return;
+    if (event.button !== 0 || event.target.closest(".ancestor-node, .ancestor-fan-sector, .ancestor-zoom")) return;
     dragRef.current = { x: event.clientX, y: event.clientY, viewX: view.x, viewY: view.y };
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
@@ -238,12 +408,26 @@ export default function AncestorWeb() {
     setDragging(false);
   }
 
+  function zoomBy(amount, anchorX, anchorY) {
+    const container = containerRef.current;
+    if (!container) return;
+    const x = anchorX ?? container.clientWidth / 2;
+    const y = anchorY ?? container.clientHeight / 2;
+    setView((current) => {
+      const scale = Math.max(0.06, Math.min(1.6, current.scale + amount));
+      const ratio = scale / current.scale;
+      return {
+        scale,
+        x: x - (x - current.x) * ratio,
+        y: y - (y - current.y) * ratio,
+      };
+    });
+  }
+
   function onWheel(event) {
     event.preventDefault();
-    setView((current) => ({
-      ...current,
-      scale: Math.max(0.25, Math.min(1.6, current.scale + (event.deltaY < 0 ? 0.08 : -0.08))),
-    }));
+    const bounds = event.currentTarget.getBoundingClientRect();
+    zoomBy(event.deltaY < 0 ? 0.08 : -0.08, event.clientX - bounds.left, event.clientY - bounds.top);
   }
 
   return (
@@ -303,24 +487,42 @@ export default function AncestorWeb() {
           )}
         </div>
 
-        <div className="ancestor-depth">
-          <div>
-            <label>ANCESTRY DEPTH</label>
-            <p>Above your selected person</p>
+        <div className="ancestor-toolbar-secondary">
+          {viewMode === "web" ? (
+            <div className="ancestor-depth">
+              <div>
+                <label>ANCESTRY DEPTH</label>
+                <p>Above your selected person</p>
+              </div>
+              <div className="ancestor-depth-options" role="group" aria-label="Number of ancestor generations">
+                {[2, 3, 4, 5].map((depth) => (
+                  <button
+                    type="button"
+                    key={depth}
+                    aria-pressed={generations === depth}
+                    onClick={() => setGenerations(depth)}
+                  >
+                    {depth}
+                  </button>
+                ))}
+              </div>
+              <span className="ancestor-depth-caption">generations</span>
+            </div>
+          ) : (
+            <div className="ancestor-depth">
+              <div>
+                <label>ANCESTRY DEPTH</label>
+                <p>All recorded generations</p>
+              </div>
+            </div>
+          )}
+          <div className="ancestor-view-control">
+            <label>VIEW</label>
+            <div className="ancestor-view-options" role="group" aria-label="Ancestor chart view">
+              <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
+              <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
+            </div>
           </div>
-          <div className="ancestor-depth-options" role="group" aria-label="Number of ancestor generations">
-            {[2, 3, 4, 5].map((depth) => (
-              <button
-                type="button"
-                key={depth}
-                aria-pressed={generations === depth}
-                onClick={() => setGenerations(depth)}
-              >
-                {depth}
-              </button>
-            ))}
-          </div>
-          <span className="ancestor-depth-caption">generations</span>
         </div>
       </section>
 
@@ -330,11 +532,11 @@ export default function AncestorWeb() {
           <strong>{selectedPerson ? fullName(selectedPerson) : "Loading family records…"}</strong>
           {selectedPerson && <span className="ancestor-summary-dates">{lifeDates(selectedPerson)}</span>}
         </div>
-        {web && (
+        {activeLayout && (
           <span className="ancestor-count">
             <strong>{knownAncestors}</strong> known ancestors
             <span className="ancestor-count-divider">·</span>
-            {generations} generations back
+            {viewMode === "fan" ? fan.maxDepth : generations} generations back
           </span>
         )}
       </section>
@@ -342,7 +544,7 @@ export default function AncestorWeb() {
       <section
         className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}`}
         ref={containerRef}
-        aria-label="Interactive ancestor graph"
+        aria-label={viewMode === "fan" ? "Interactive ancestor fan chart" : "Interactive ancestor graph"}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -351,7 +553,7 @@ export default function AncestorWeb() {
       >
         {loadError ? (
           <div className="ancestor-message ancestor-message--error" role="alert">{loadError}</div>
-        ) : !web ? (
+        ) : !activeLayout ? (
           <div className="ancestor-message">Loading family records…</div>
         ) : (
           <>
@@ -360,41 +562,64 @@ export default function AncestorWeb() {
               width="100%"
               height="100%"
               role="img"
-              aria-label={`Ancestor graph for ${fullName(selectedPerson)}`}
+              aria-label={`${viewMode === "fan" ? "Ancestor fan chart" : "Ancestor graph"} for ${fullName(selectedPerson)}`}
             >
               <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
-                {web.rows.map((row, depth) => {
-                  if (depth === 0 || !row.length) return null;
-                  const y = row[0]?.y;
-                  return (
-                    <text key={`generation-${depth}`} className="ancestor-generation-label" x="28" y={y + 4}>
-                      {depth === 1 ? "PARENTS" : `${depth} GENERATIONS BACK`}
-                    </text>
-                  );
-                })}
-                {web.links.map(({ key, from, to }) => (
-                  <path
-                    key={key}
-                    className="ancestor-link"
-                    d={`M ${from.x} ${from.y + NODE_HEIGHT / 2} C ${from.x} ${from.y + ROW_GAP * 0.56}, ${to.x} ${to.y - ROW_GAP * 0.56}, ${to.x} ${to.y - NODE_HEIGHT / 2}`}
-                  />
-                ))}
-                {web.rows.flat().map((node) => (
-                  <PersonCard
-                    key={node.key}
-                    node={node}
-                    isRoot={node.depth === 0}
-                    onChoose={choosePerson}
-                  />
-                ))}
+                {viewMode === "web" ? (
+                  <>
+                    {web.rows.map((row, depth) => {
+                      if (depth === 0 || !row.length) return null;
+                      const y = row[0]?.y;
+                      return (
+                        <text key={`generation-${depth}`} className="ancestor-generation-label" x="28" y={y + 4}>
+                          {depth === 1 ? "PARENTS" : `${depth} GENERATIONS BACK`}
+                        </text>
+                      );
+                    })}
+                    {web.links.map(({ key, from, to }) => (
+                      <path
+                        key={key}
+                        className="ancestor-link"
+                        d={`M ${from.x} ${from.y + NODE_HEIGHT / 2} C ${from.x} ${from.y + ROW_GAP * 0.56}, ${to.x} ${to.y - ROW_GAP * 0.56}, ${to.x} ${to.y - NODE_HEIGHT / 2}`}
+                      />
+                    ))}
+                    {web.rows.flat().map((node) => (
+                      <PersonCard
+                        key={node.key}
+                        node={node}
+                        isRoot={node.depth === 0}
+                        onChoose={choosePerson}
+                      />
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    <FanChart chart={fan} onChoose={choosePerson} />
+                    <PersonCard
+                      node={fan.nodes[0]}
+                      isRoot
+                      onChoose={choosePerson}
+                    />
+                  </>
+                )}
               </g>
             </svg>
-            <div className="ancestor-canvas-hint"><ArrowUpRight size={14} /> Ancestors branch upward <span>·</span> Click a person to re-center</div>
+            <div className="ancestor-canvas-hint">
+              <ArrowUpRight size={14} />
+              {viewMode === "fan" ? "Each ring is a generation" : "Ancestors branch upward"}
+              <span>·</span> Click a person to re-center
+            </div>
             <div className="ancestor-zoom" aria-label="Zoom controls">
-              <button type="button" aria-label="Zoom in" onClick={() => setView((current) => ({ ...current, scale: Math.min(1.6, current.scale + 0.15) }))}><Plus size={16} /></button>
+              <button type="button" aria-label="Zoom in" onClick={() => zoomBy(0.15)}><Plus size={16} /></button>
               <span>{Math.round(view.scale * 100)}%</span>
-              <button type="button" aria-label="Zoom out" onClick={() => setView((current) => ({ ...current, scale: Math.max(0.25, current.scale - 0.15) }))}><Minus size={16} /></button>
-              <button type="button" aria-label="Fit ancestor web to view" onClick={fitView}><ArrowDownLeft size={16} /></button>
+              <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-0.15)}><Minus size={16} /></button>
+              <button
+                type="button"
+                aria-label={viewMode === "fan" ? "Fit all ancestors to view" : "Fit ancestor web to view"}
+                onClick={() => fitView(true)}
+              >
+                <ArrowDownLeft size={16} />
+              </button>
             </div>
           </>
         )}
