@@ -171,6 +171,80 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
       .sort((a, b) => birthOrder(a.children[0], b.children[0]));
   }
 
+  function getChildOffsets(children) {
+    if (!children.length) return [];
+    const offsets = Array(children.length);
+    const middle = Math.floor(children.length / 2);
+    const childGap = 1;
+
+    if (children.length % 2) {
+      offsets[middle] = 0;
+    } else {
+      const left = middle - 1;
+      const right = middle;
+      const middleDistance = children[left].width / 2 + childGap + children[right].width / 2;
+      offsets[left] = -middleDistance / 2;
+      offsets[right] = middleDistance / 2;
+    }
+
+    const leftStart = middle - (children.length % 2 ? 0 : 1);
+    for (let index = leftStart; index > 0; index -= 1) {
+      offsets[index - 1] = offsets[index]
+        - children[index].width / 2
+        - childGap
+        - children[index - 1].width / 2;
+    }
+    for (let index = middle; index < children.length - 1; index += 1) {
+      offsets[index + 1] = offsets[index]
+        + children[index].width / 2
+        + childGap
+        + children[index + 1].width / 2;
+    }
+
+    return offsets;
+  }
+
+  function getFamilyLayouts(person, depth, pathIds) {
+    if (depth >= belowGenerations) return [];
+    return getChildFamilies(person)
+      .map((family) => {
+        const children = family.children
+          .filter((child) => !pathIds.has(child.id))
+          .map((child) => {
+            const childPathIds = new Set(pathIds);
+            childPathIds.add(child.id);
+            return {
+              person: child,
+              width: getSubtreeWidth(child, depth + 1, childPathIds),
+            };
+          });
+        const offsets = getChildOffsets(children);
+        const leftExtent = Math.max(
+          0,
+          ...children.map((child, index) => child.width / 2 - offsets[index]),
+        );
+        const rightExtent = Math.max(
+          0,
+          ...children.map((child, index) => child.width / 2 + offsets[index]),
+        );
+        return {
+          ...family,
+          children: children.map((child, index) => ({ ...child, offset: offsets[index] })),
+          leftExtent,
+          rightExtent,
+          width: leftExtent + rightExtent,
+        };
+      })
+      .filter((family) => family.children.length > 0);
+  }
+
+  function getSubtreeWidth(person, depth, pathIds) {
+    const childFamilies = getFamilyLayouts(person, depth, pathIds);
+    if (!childFamilies.length) return 1;
+    return childFamilies.reduce((sum, family) => sum + family.width, 0)
+      + Math.max(0, childFamilies.length - 1) * 2;
+  }
+
   function addDescendants(person, depth, offset, path, pathIds, family) {
     const node = {
       key: path,
@@ -190,22 +264,20 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
   }
 
   function addChildren(person, depth, offset, path, pathIds, parentNode) {
-    if (depth >= belowGenerations) return;
-    const childFamilies = getChildFamilies(person);
+    const childFamilies = getFamilyLayouts(person, depth, pathIds);
     if (!childFamilies.length) return;
 
     const familyGap = 2;
-    const familyWidths = childFamilies.map(({ children }) => Math.max(2, children.length * 2));
+    const familyWidths = childFamilies.map((family) => family.width);
     const totalWidth = familyWidths.reduce((sum, width) => sum + width, 0)
       + familyGap * (childFamilies.length - 1);
     let cursor = offset - totalWidth / 2;
 
     childFamilies.forEach((family, familyIndex) => {
-      const familyWidth = familyWidths[familyIndex];
       const familyCenter = childFamilies.length === 1
         ? offset + (family.partnerId ? 0.5 : 0)
-        : cursor + familyWidth / 2;
-      cursor += familyWidth + familyGap;
+        : cursor + family.leftExtent;
+      cursor += familyWidths[familyIndex] + familyGap;
 
       const partner = family.partnerId ? peopleById.get(family.partnerId) : null;
       let partnerNode = null;
@@ -234,15 +306,13 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
       };
       families.push(familyNodes);
 
-      family.children.forEach((child, childIndex) => {
-        if (pathIds.has(child.id)) return;
+      family.children.forEach(({ person: child, offset: childOffset }) => {
         const nextPathIds = new Set(pathIds);
         nextPathIds.add(child.id);
-        const childOffset = familyCenter + (childIndex - (family.children.length - 1) / 2) * 2;
         addDescendants(
           child,
           depth + 1,
-          childOffset,
+          familyCenter + childOffset,
           `${path}.${child.id}`,
           nextPathIds,
           familyNodes,
