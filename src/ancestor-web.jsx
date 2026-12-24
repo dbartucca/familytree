@@ -11,6 +11,8 @@ const ROW_GAP = 174;
 const FAN_CENTER_RADIUS = 64;
 const FAN_RING_WIDTH = 34;
 const FAN_RING_GAP = 3;
+const MIN_ZOOM = 0.06;
+const MAX_ZOOM = 12;
 
 function fetchCsv(url) {
   return new Promise((resolve, reject) => {
@@ -224,14 +226,23 @@ function PersonCard({ node, isRoot, onChoose }) {
   );
 }
 
-function FanChart({ chart, onChoose }) {
+function FanChart({ chart, scale, onChoose }) {
   const center = chart.width / 2;
 
   return chart.nodes.slice(1).map((node) => {
     const personName = fullName(node.person);
     const tangent = (node.midAngle * 180) / Math.PI + 90;
     const textAngle = tangent > 90 && tangent < 270 ? tangent + 180 : tangent;
-    const showLabel = node.arcLength >= 78;
+    const screenArcLength = node.arcLength * scale;
+    const showLabel = screenArcLength >= 64;
+    const showDates = showLabel
+      && Boolean(node.person.birth_year || node.person.death_year)
+      && screenArcLength >= 110
+      && FAN_RING_WIDTH * scale >= 28;
+    const maxNameLength = Math.max(4, Math.floor((screenArcLength - 12) / 7));
+    const label = personName.length > maxNameLength
+      ? `${personName.slice(0, maxNameLength - 1)}…`
+      : personName;
     const path = fanSectorPath(
       center,
       center,
@@ -262,16 +273,25 @@ function FanChart({ chart, onChoose }) {
           d={path}
         />
         {showLabel && (
-          <text
+          <g
             className="ancestor-fan-sector__label"
-            x={node.x}
-            y={node.y}
-            transform={`rotate(${textAngle} ${node.x} ${node.y})`}
+            transform={`translate(${node.x} ${node.y}) rotate(${textAngle})`}
             textAnchor="middle"
-            dominantBaseline="middle"
+            pointerEvents="none"
           >
-            {personName.length > 18 ? `${personName.slice(0, 17)}…` : personName}
-          </text>
+            <text
+              x="0"
+              y={showDates ? -1 / scale : 4 / scale}
+              fontSize={11 / scale}
+            >
+              {label}
+            </text>
+            {showDates && (
+              <text className="ancestor-fan-sector__dates" x="0" y={10 / scale} fontSize={8 / scale}>
+                {lifeDates(node.person)}
+              </text>
+            )}
+          </g>
         )}
       </g>
     );
@@ -445,7 +465,7 @@ export default function AncestorWeb() {
       const midpointY = (first.y + second.y) / 2 - rect.top;
       const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y));
       const gesture = gestureRef.current;
-      const scale = Math.max(0.06, Math.min(1.6, gesture.startScale * distance / gesture.startDistance));
+      const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, gesture.startScale * distance / gesture.startDistance));
       const ratio = scale / gesture.startScale;
       setView({
         scale,
@@ -503,7 +523,7 @@ export default function AncestorWeb() {
     const x = anchorX ?? container.clientWidth / 2;
     const y = anchorY ?? container.clientHeight / 2;
     setView((current) => {
-      const scale = Math.max(0.06, Math.min(1.6, current.scale + amount));
+      const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, current.scale * amount));
       const ratio = scale / current.scale;
       return {
         scale,
@@ -516,7 +536,7 @@ export default function AncestorWeb() {
   function onWheel(event) {
     event.preventDefault();
     const bounds = event.currentTarget.getBoundingClientRect();
-    zoomBy(event.deltaY < 0 ? 0.08 : -0.08, event.clientX - bounds.left, event.clientY - bounds.top);
+    zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - bounds.left, event.clientY - bounds.top);
   }
 
   return (
@@ -684,7 +704,7 @@ export default function AncestorWeb() {
                   </>
                 ) : (
                   <>
-                    <FanChart chart={fan} onChoose={choosePerson} />
+                    <FanChart chart={fan} scale={view.scale} onChoose={choosePerson} />
                     <PersonCard
                       node={fan.nodes[0]}
                       isRoot
@@ -700,9 +720,9 @@ export default function AncestorWeb() {
               <span>·</span> Click a person to re-center
             </div>
             <div className="ancestor-zoom" aria-label="Zoom controls">
-              <button type="button" aria-label="Zoom in" onClick={() => zoomBy(0.15)}><Plus size={16} /></button>
+              <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
               <span>{Math.round(view.scale * 100)}%</span>
-              <button type="button" aria-label="Zoom out" onClick={() => zoomBy(-0.15)}><Minus size={16} /></button>
+              <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
               <button
                 type="button"
                 aria-label={viewMode === "fan" ? "Fit all ancestors to view" : "Fit ancestor web to view"}
