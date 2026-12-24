@@ -48,6 +48,13 @@ function lifeDates(person) {
   return `${person.birth_year || "?"} – ${person.death_year}`;
 }
 
+function compactLifeDates(person) {
+  if (person.birth_year && person.death_year) return `${person.birth_year} – ${person.death_year}`;
+  if (person.birth_year) return `Born ${person.birth_year}`;
+  if (person.death_year) return `Died ${person.death_year}`;
+  return "Dates unknown";
+}
+
 function buildWeb(root, peopleById, generations) {
   const rows = Array.from({ length: generations + 1 }, () => []);
   const links = [];
@@ -197,6 +204,33 @@ function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
 function PersonCard({ node, isRoot, onChoose }) {
   const person = node.person;
   const label = fullName(person);
+  const [photoState, setPhotoState] = useState({
+    personId: person.id,
+    extension: "jpg",
+    available: true,
+  });
+  const photo = photoState.personId === person.id
+    ? photoState
+    : { personId: person.id, extension: "jpg", available: true };
+  const hasPhoto = photo.available;
+  const photoId = `ancestor-photo-${String(node.key).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  const photoUrl = `${DATA_BASE}photos/${encodeURIComponent(String(person.id))}.${photo.extension}`;
+  const nameX = hasPhoto ? 62 : 14;
+  const nameLimit = hasPhoto ? 13 : 21;
+  const displayName = label.length > nameLimit
+    ? `${label.slice(0, nameLimit - 1)}…`
+    : label;
+
+  function onPhotoError() {
+    setPhotoState((current) => {
+      const currentPhoto = current.personId === person.id
+        ? current
+        : { personId: person.id, extension: "jpg", available: true };
+      return currentPhoto.extension === "jpg"
+        ? { ...currentPhoto, extension: "png" }
+        : { ...currentPhoto, available: false };
+    });
+  }
 
   return (
     <g
@@ -214,11 +248,32 @@ function PersonCard({ node, isRoot, onChoose }) {
       }}
     >
       <rect className="ancestor-node__card" width={NODE_WIDTH} height={NODE_HEIGHT} rx="9" />
-      <circle className="ancestor-node__dot" cx="16" cy="18" r="4" />
-      <text className="ancestor-node__name" x="14" y="41">
-        {label.length > 21 ? `${label.slice(0, 20)}…` : label}
+      {hasPhoto && (
+        <>
+          <defs>
+            <clipPath id={photoId}>
+              <rect x="8" y="16" width="46" height="52" rx="6" />
+            </clipPath>
+          </defs>
+          <image
+            className="ancestor-node__photo"
+            href={photoUrl}
+            x="8"
+            y="16"
+            width="46"
+            height="52"
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${photoId})`}
+            onError={onPhotoError}
+          />
+          <rect className="ancestor-node__photo-frame" x="8" y="16" width="46" height="52" rx="6" />
+        </>
+      )}
+      <circle className="ancestor-node__dot" cx={hasPhoto ? nameX + 2 : 16} cy="18" r="4" />
+      <text className="ancestor-node__name" x={nameX} y="41">{displayName}</text>
+      <text className="ancestor-node__dates" x={nameX} y="62">
+        {hasPhoto ? compactLifeDates(person) : lifeDates(person)}
       </text>
-      <text className="ancestor-node__dates" x="14" y="62">{lifeDates(person)}</text>
       <text className="ancestor-node__detail" x={NODE_WIDTH - 14} y="19" textAnchor="end">
         {isRoot ? "FOCUS" : node.side?.toUpperCase()}
       </text>

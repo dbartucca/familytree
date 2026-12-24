@@ -125,6 +125,8 @@ button, input { font: inherit; }
 .ancestor-node__name { fill: var(--ink); font: 600 12px Georgia, serif; }
 .ancestor-node__dates { fill: #7f796a; font: 9px "Courier New", monospace; }
 .ancestor-node__detail { fill: #a17b48; font: 8px "Courier New", monospace; letter-spacing: .08em; }
+.ancestor-node__photo { pointer-events: none; }
+.ancestor-node__photo-frame { fill: none; stroke: #d7cebd; stroke-width: 1; pointer-events: none; }
 .ancestor-node__card { vector-effect: non-scaling-stroke; }
 .ancestor-fan-sector { cursor: pointer; outline: none; }
 .ancestor-fan-sector__shape { fill: #d8cbb5; stroke: #f3eddf; stroke-width: 1.2; vector-effect: non-scaling-stroke; transition: fill .15s, stroke .15s; }
