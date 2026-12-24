@@ -14,8 +14,7 @@ const FAN_RING_WIDTH = 34;
 const FAN_RING_GAP = 3;
 const MIN_ZOOM = 0.06;
 const MAX_ZOOM = 12;
-const ALL_VIEWPORT_GENERATIONS = 5;
-const ALL_VIEWPORT_SCALE = 0.92;
+const GENERATION_OPTIONS = [0, 3, 5, 7, 10];
 const STYLE_PRESETS = [
   { id: "heritage", label: "Heritage" },
   { id: "midnight", label: "Midnight" },
@@ -84,37 +83,6 @@ function birthOrder(a, b) {
     if (dayDifference) return dayDifference;
   }
   return fullName(a).localeCompare(fullName(b)) || a.id.localeCompare(b.id);
-}
-
-function getAllGenerationDepths(root, peopleById) {
-  const childrenByParent = new Map();
-  for (const person of peopleById.values()) {
-    for (const parentId of new Set([person.father_id, person.mother_id].filter((id) => peopleById.has(id)))) {
-      if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
-      childrenByParent.get(parentId).push(person.id);
-    }
-  }
-
-  function maxDepth(personId, getNextIds, pathIds) {
-    let depth = 0;
-    for (const nextId of getNextIds(personId)) {
-      if (pathIds.has(nextId)) continue;
-      const nextPathIds = new Set(pathIds);
-      nextPathIds.add(nextId);
-      depth = Math.max(depth, 1 + maxDepth(nextId, getNextIds, nextPathIds));
-    }
-    return depth;
-  }
-
-  const getParents = (personId) => {
-    const person = peopleById.get(personId);
-    return [person.father_id, person.mother_id].filter((id) => peopleById.has(id));
-  };
-  const startPath = new Set([root.id]);
-  return {
-    ancestors: maxDepth(root.id, getParents, startPath),
-    descendants: maxDepth(root.id, (personId) => childrenByParent.get(personId) || [], startPath),
-  };
 }
 
 function lifeDates(person) {
@@ -467,7 +435,6 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
     height,
     aboveGenerations,
     belowGenerations,
-    focusNode: rootNode,
   };
 }
 
@@ -942,30 +909,11 @@ export default function AncestorWeb() {
   const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
   const selectedPerson = peopleById.get(selectedId);
   const detailsPerson = peopleById.get(detailsId);
-  const allGenerationDepths = useMemo(
-    () => selectedPerson ? getAllGenerationDepths(selectedPerson, peopleById) : { ancestors: 0, descendants: 0 },
-    [selectedPerson, peopleById],
-  );
-  const allGenerationsSelected = aboveGenerations === "all" || belowGenerations === "all";
-  const webAboveGenerations = aboveGenerations === "all" ? allGenerationDepths.ancestors : aboveGenerations;
-  const webBelowGenerations = belowGenerations === "all" ? allGenerationDepths.descendants : belowGenerations;
   const web = useMemo(
     () => selectedPerson
-      ? buildWeb(selectedPerson, peopleById, webAboveGenerations, webBelowGenerations, showSiblings)
+      ? buildWeb(selectedPerson, peopleById, aboveGenerations, belowGenerations, showSiblings)
       : null,
-    [selectedPerson, peopleById, webAboveGenerations, webBelowGenerations, showSiblings],
-  );
-  const allViewportLayout = useMemo(
-    () => selectedPerson && allGenerationsSelected
-      ? buildWeb(
-        selectedPerson,
-        peopleById,
-        Math.min(ALL_VIEWPORT_GENERATIONS, allGenerationDepths.ancestors),
-        Math.min(ALL_VIEWPORT_GENERATIONS, allGenerationDepths.descendants),
-        showSiblings,
-      )
-      : null,
-    [selectedPerson, peopleById, allGenerationsSelected, allGenerationDepths, showSiblings],
+    [selectedPerson, peopleById, aboveGenerations, belowGenerations, showSiblings],
   );
   const fan = useMemo(
     () => selectedPerson ? buildFan(selectedPerson, peopleById) : null,
@@ -998,19 +946,6 @@ export default function AncestorWeb() {
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
     if (!container || !activeLayout) return;
-    if (viewMode === "web" && allGenerationsSelected && activeLayout?.focusNode && allViewportLayout) {
-      const scale = Math.min(
-        (container.clientWidth - 64) / allViewportLayout.width,
-        (container.clientHeight - 80) / allViewportLayout.height,
-        1,
-      ) * ALL_VIEWPORT_SCALE;
-      setView({
-        scale,
-        x: container.clientWidth / 2 - activeLayout.focusNode.x * scale,
-        y: container.clientHeight / 2 - activeLayout.focusNode.y * scale,
-      });
-      return;
-    }
     const fanFocusRadius = viewMode === "fan" && !showAll
       ? FAN_CENTER_RADIUS + Math.min(fan.maxDepth, 8) * (FAN_RING_WIDTH + FAN_RING_GAP) + NODE_WIDTH / 2 + 20
       : null;
@@ -1026,7 +961,7 @@ export default function AncestorWeb() {
       x: container.clientWidth / 2 - (activeLayout.width / 2) * scale,
       y: container.clientHeight / 2 - (activeLayout.height / 2) * scale,
     });
-  }, [activeLayout, allGenerationsSelected, allViewportLayout, fan, viewMode]);
+  }, [activeLayout, fan, viewMode]);
 
   useEffect(() => {
     fitView();
@@ -1272,27 +1207,21 @@ export default function AncestorWeb() {
               <div className="ancestor-generation-control">
                 <label>ABOVE</label>
                 <div className="ancestor-depth-options" role="group" aria-label="Generations above">
-                  {[0, 1, 2, 3, 4, 5].map((depth) => (
+                  {GENERATION_OPTIONS.map((depth) => (
                     <button type="button" key={depth} aria-pressed={aboveGenerations === depth} onClick={() => setAboveGenerations(depth)}>
                       {depth}
                     </button>
                   ))}
-                  <button type="button" aria-pressed={aboveGenerations === "all"} onClick={() => setAboveGenerations("all")}>
-                    All
-                  </button>
                 </div>
               </div>
               <div className="ancestor-generation-control">
                 <label>BELOW</label>
                 <div className="ancestor-depth-options" role="group" aria-label="Generations below">
-                  {[0, 1, 2, 3, 4, 5].map((depth) => (
+                  {GENERATION_OPTIONS.map((depth) => (
                     <button type="button" key={depth} aria-pressed={belowGenerations === depth} onClick={() => setBelowGenerations(depth)}>
                       {depth}
                     </button>
                   ))}
-                  <button type="button" aria-pressed={belowGenerations === "all"} onClick={() => setBelowGenerations("all")}>
-                    All
-                  </button>
                 </div>
               </div>
               <label className="ancestor-sibling-toggle">
@@ -1346,7 +1275,7 @@ export default function AncestorWeb() {
             <span className="ancestor-count-divider">·</span>
             {viewMode === "fan"
               ? `${fan.maxDepth} generations back`
-              : `${aboveGenerations === "all" ? "All" : aboveGenerations} up · ${belowGenerations === "all" ? "All" : belowGenerations} down`}
+              : `${aboveGenerations} up · ${belowGenerations} down`}
           </span>
         )}
       </section>
@@ -1432,11 +1361,7 @@ export default function AncestorWeb() {
               <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
               <button
                 type="button"
-                aria-label={viewMode === "fan"
-                  ? "Fit all ancestors to view"
-                  : allGenerationsSelected
-                    ? "Center full family web"
-                    : "Fit ancestor web to view"}
+                aria-label={viewMode === "fan" ? "Fit all ancestors to view" : "Fit ancestor web to view"}
                 onClick={() => fitView(true)}
               >
                 <ArrowDownLeft size={16} />
