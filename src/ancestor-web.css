@@ -56,52 +56,52 @@ button, input { font: inherit; }
   --placeholder: #9aa8ad; --mark-border: #667383; --mark-line: #7b8b98; --font-ui: "Trebuchet MS", sans-serif; --font-display: Georgia, serif; --font-mono: Consolas, monospace;
 }
 .ancestor-app[data-style="woodland"] {
-  --ink: #28372c; --muted: #75816f; --brass: #987148; --burgundy: #6a493c; --line: #d2d7c5; --card: #fbfcf4;
-  --page: #edf0e5; --toolbar: #e4e9dc; --canvas: #f0f2e9; --canvas-dot: #c5cdbb; --node: #fbfcf4; --node-border: #cbd3c2; --node-root: #e5ecd9;
-  --sector: #bac9ae; --female: #d5b9ae; --sector-hover: #c6d6b8; --link: #9aaa8e; --panel: #fafbf3; --panel-hover: #e7ecdf; --panel-text: #4c594a;
-  --placeholder: #89917f; --mark-border: #bdc9b3; --mark-line: #aab99f; --font-ui: "Trebuchet MS", sans-serif; --font-display: Georgia, serif; --font-mono: "Courier New", monospace;
+  --ink: #213629; --muted: #536451; --brass: #865321; --burgundy: #754438; --line: #c4cfbb; --card: #f7fbef;
+  --page: #e5eddc; --toolbar: #dae5cf; --canvas: #eef4e6; --canvas-dot: #aebda3; --node: #f7fbef; --node-border: #b9c9b0; --node-root: #dceacb;
+  --sector: #c2d5b0; --female: #e1b5a2; --sector-hover: #d2e2c2; --link: #82977a; --panel: #f7fbef; --panel-hover: #e1ebd5; --panel-text: #485c4d;
+  --placeholder: #788776; --mark-border: #bdc9b3; --mark-line: #91a47f; --font-ui: "Trebuchet MS", sans-serif; --font-display: "Palatino Linotype", Palatino, serif; --font-mono: "Courier New", monospace;
 }
 .ancestor-app[data-style="ocean"] {
-  --ink: #233745; --muted: #6e8490; --brass: #267c88; --burgundy: #246077; --line: #cbdde1; --card: #f9fdfe;
-  --page: #eaf3f6; --toolbar: #e0edf1; --canvas: #edf5f7; --canvas-dot: #bdd2d8; --node: #f9fdfe; --node-border: #c5dbe0; --node-root: #d9edf0;
-  --sector: #b7d1d6; --female: #d9c2cf; --sector-hover: #c5e0e1; --link: #91b1b8; --panel: #f9fdfe; --panel-hover: #deedf0; --panel-text: #3d5a66;
-  --placeholder: #849ba4; --mark-border: #b9d1d6; --mark-line: #9bbdc4; --font-ui: "Segoe UI", sans-serif; --font-display: "Palatino Linotype", Palatino, serif; --font-mono: Consolas, monospace;
+  --ink: #123b48; --muted: #345a62; --brass: #145a64; --burgundy: #a34456; --line: #a8d7dc; --card: #e8fbfa;
+  --page: #c6ecee; --toolbar: #a7dde0; --canvas: #d4f1ef; --canvas-dot: #7fbdc3; --node: #f0fffd; --node-border: #83c4c6; --node-root: #a8e2dd;
+  --sector: #a5d9d4; --female: #e7bfd2; --sector-hover: #b9e8e1; --link: #478f94; --panel: #e8fbfa; --panel-hover: #cdeeed; --panel-text: #234f5b;
+  --placeholder: #5c7d82; --mark-border: #8bc6c9; --mark-line: #4f9fa4; --font-ui: "Segoe UI", sans-serif; --font-display: Georgia, serif; --font-mono: Consolas, monospace;
 }
 .ancestor-app[data-style="rose"] {
-  --ink: #402d3a; --muted: #8d7584; --brass: #a25b78; --burgundy: #743d5b; --line: #e2d0dc; --card: #fffafd;
-  --page: #f5edf2; --toolbar: #f1e5ed; --canvas: #f7f0f4; --canvas-dot: #d9c4d2; --node: #fffafd; --node-border: #dfcddb; --node-root: #f4e3ed;
-  --sector: #dbc6d1; --female: #e8c9d7; --sector-hover: #e7d2df; --link: #c1a6b6; --panel: #fffafd; --panel-hover: #f2e4ed; --panel-text: #674d60;
-  --placeholder: #9e8796; --mark-border: #d9bfd0; --mark-line: #c7a6bb; --font-ui: "Trebuchet MS", sans-serif; --font-display: "Palatino Linotype", Palatino, serif; --font-mono: "Courier New", monospace;
+  --ink: #4b173c; --muted: #7b4662; --brass: #772043; --burgundy: #7f164d; --line: #ebbad0; --card: #fff2f8;
+  --page: #f8d7e7; --toolbar: #f1c1d8; --canvas: #fde7f0; --canvas-dot: #d997b5; --node: #fff4f8; --node-border: #e2a5c4; --node-root: #f4bfd8;
+  --sector: #eab3cb; --female: #f2c5d5; --sector-hover: #f3c8dc; --link: #bb648e; --panel: #fff2f8; --panel-hover: #f7d8e6; --panel-text: #672845;
+  --placeholder: #915e78; --mark-border: #e5afc7; --mark-line: #c96a91; --font-ui: "Trebuchet MS", sans-serif; --font-display: "Palatino Linotype", Palatino, serif; --font-mono: "Courier New", monospace;
 }
 .ancestor-app[data-style="slate"] {
-  --ink: #29323b; --muted: #737e88; --brass: #537087; --burgundy: #3f627b; --line: #d3d9de; --card: #fbfcfd;
-  --page: #edf0f2; --toolbar: #e5e9ec; --canvas: #f0f2f4; --canvas-dot: #c7cfd5; --node: #fbfcfd; --node-border: #d0d7dc; --node-root: #e4ebf0;
-  --sector: #c6d0d7; --female: #d6c6d0; --sector-hover: #d3dce2; --link: #a4b0b9; --panel: #fbfcfd; --panel-hover: #e7ecef; --panel-text: #4b5862;
-  --placeholder: #8b969f; --mark-border: #c5ced4; --mark-line: #aab6bd; --font-ui: "Segoe UI", sans-serif; --font-display: "Trebuchet MS", sans-serif; --font-mono: Consolas, monospace;
+  --ink: #212c38; --muted: #4b5c6e; --brass: #644500; --burgundy: #a53d4a; --line: #b5c3d0; --card: #f4f8fc;
+  --page: #d9e3ed; --toolbar: #c7d4e0; --canvas: #e7edf3; --canvas-dot: #a4b5c7; --node: #f7fbff; --node-border: #adbdcd; --node-root: #d5e0eb;
+  --sector: #c2d1df; --female: #dec8d1; --sector-hover: #d2deea; --link: #71879c; --panel: #f4f8fc; --panel-hover: #dfe7ef; --panel-text: #405263;
+  --placeholder: #647587; --mark-border: #b1c1d0; --mark-line: #8096aa; --font-ui: "Segoe UI", sans-serif; --font-display: "Trebuchet MS", sans-serif; --font-mono: Consolas, monospace;
 }
 .ancestor-app[data-style="sepia"] {
-  --ink: #3b3024; --muted: #85735c; --brass: #9b6736; --burgundy: #75452f; --line: #d9c6a9; --card: #fffaf0;
-  --page: #f0e2ca; --toolbar: #e9d8bd; --canvas: #f2e7d4; --canvas-dot: #d1b998; --node: #fffaf0; --node-border: #d8c4a4; --node-root: #f4e5c7;
-  --sector: #d6c09f; --female: #e2c5b7; --sector-hover: #e4cfad; --link: #b8a07d; --panel: #fffaf0; --panel-hover: #f2e4ca; --panel-text: #604d37;
-  --placeholder: #97856d; --mark-border: #d2b995; --mark-line: #c4a57a; --font-ui: Georgia, serif; --font-display: "Palatino Linotype", Palatino, serif; --font-mono: "Courier New", monospace;
+  --ink: #422a12; --muted: #5a3b20; --brass: #633400; --burgundy: #743121; --line: #cfaa78; --card: #fff3d4;
+  --page: #e6c895; --toolbar: #d9b477; --canvas: #eed4a5; --canvas-dot: #b68b55; --node: #fff2d6; --node-border: #c49c64; --node-root: #f4d395;
+  --sector: #dfbd7d; --female: #d9a18d; --sector-hover: #e9cc94; --link: #946834; --panel: #fff3d4; --panel-hover: #edd39e; --panel-text: #5c3a1c;
+  --placeholder: #7e6043; --mark-border: #d0ab74; --mark-line: #aa7941; --font-ui: Georgia, serif; --font-display: "Palatino Linotype", Palatino, serif; --font-mono: "Courier New", monospace;
 }
 .ancestor-app[data-style="emerald"] {
-  --ink: #1e3a32; --muted: #6e887b; --brass: #43856d; --burgundy: #24634d; --line: #c9ddd1; --card: #f8fdf9;
-  --page: #e7f1e9; --toolbar: #dcebe1; --canvas: #edf5ef; --canvas-dot: #bfd5c7; --node: #f8fdf9; --node-border: #c4d9cb; --node-root: #dceee2;
-  --sector: #b4d0bd; --female: #d7c5ce; --sector-hover: #c5ddcc; --link: #91b49e; --panel: #f8fdf9; --panel-hover: #dfeee4; --panel-text: #3d5e4d;
-  --placeholder: #82988a; --mark-border: #b8d1c0; --mark-line: #91b49f; --font-ui: "Trebuchet MS", sans-serif; --font-display: Georgia, serif; --font-mono: Consolas, monospace;
+  --ink: #e3f7e9; --muted: #a2bdac; --brass: #e0c270; --burgundy: #f0a19a; --line: #245d49; --card: #133c30;
+  --page: #071e18; --toolbar: #0d2b22; --canvas: #09251d; --canvas-dot: #22513e; --node: #174635; --node-border: #347259; --node-root: #235b42;
+  --sector: #327650; --female: #855370; --sector-hover: #45916b; --link: #6ba07c; --panel: #12372b; --panel-hover: #1e4b39; --panel-text: #d0e7d8;
+  --placeholder: #a0b7a9; --mark-border: #3f7459; --mark-line: #68a078; --font-ui: "Trebuchet MS", sans-serif; --font-display: Georgia, serif; --font-mono: Consolas, monospace;
 }
 .ancestor-app[data-style="lavender"] {
-  --ink: #342f4b; --muted: #817a9c; --brass: #7866a7; --burgundy: #5d4c8d; --line: #d7d0e7; --card: #fcfbff;
-  --page: #efedf7; --toolbar: #e8e4f2; --canvas: #f3f1fa; --canvas-dot: #ccc5df; --node: #fcfbff; --node-border: #d5cee5; --node-root: #e7e1f3;
-  --sector: #cbc3dc; --female: #dec8da; --sector-hover: #d9d2e8; --link: #aaa0c5; --panel: #fcfbff; --panel-hover: #e9e5f3; --panel-text: #554c71;
-  --placeholder: #9189a8; --mark-border: #cec5e2; --mark-line: #b1a6ce; --font-ui: "Segoe UI", sans-serif; --font-display: "Palatino Linotype", Palatino, serif; --font-mono: Consolas, monospace;
+  --ink: #2c1f56; --muted: #4d426a; --brass: #55378f; --burgundy: #643898; --line: #c4b8e4; --card: #f5f0ff;
+  --page: #dcd0f6; --toolbar: #c8b7ed; --canvas: #e9e0fb; --canvas-dot: #a99bd2; --node: #f6f1ff; --node-border: #b2a1dc; --node-root: #d4c6f2;
+  --sector: #c8b8ec; --female: #e3bdd8; --sector-hover: #d8caf5; --link: #806ab0; --panel: #f5f0ff; --panel-hover: #e2d8fa; --panel-text: #4d3d74;
+  --placeholder: #766795; --mark-border: #bdaee2; --mark-line: #927bc5; --font-ui: "Segoe UI", sans-serif; --font-display: "Palatino Linotype", Palatino, serif; --font-mono: Consolas, monospace;
 }
 .ancestor-app[data-style="sunset"] {
-  --ink: #493328; --muted: #907361; --brass: #ba6644; --burgundy: #934b3f; --line: #e4cbb9; --card: #fffaf5;
-  --page: #f7e9dc; --toolbar: #f2dfcf; --canvas: #faeee3; --canvas-dot: #dfc2aa; --node: #fffaf5; --node-border: #e2c8b3; --node-root: #f8e1cb;
-  --sector: #e0c3a4; --female: #e6c1bd; --sector-hover: #ebd0b4; --link: #c4a184; --panel: #fffaf5; --panel-hover: #f5e3d4; --panel-text: #6d4d3a;
-  --placeholder: #a08774; --mark-border: #dfc0a3; --mark-line: #ca9d77; --font-ui: "Trebuchet MS", sans-serif; --font-display: Georgia, serif; --font-mono: "Courier New", monospace;
+  --ink: #50271d; --muted: #644235; --brass: #73301c; --burgundy: #92394a; --line: #e5ad8f; --card: #fff4e8;
+  --page: #f5c5a3; --toolbar: #efa985; --canvas: #ffe0c7; --canvas-dot: #d8916e; --node: #fff5eb; --node-border: #d9906e; --node-root: #ffd0a3;
+  --sector: #ed9774; --female: #e19a9e; --sector-hover: #f6b08b; --link: #c2694e; --panel: #fff4e8; --panel-hover: #f8d1b3; --panel-text: #6e3f31;
+  --placeholder: #885d4d; --mark-border: #e0a07e; --mark-line: #c67450; --font-ui: "Trebuchet MS", sans-serif; --font-display: Georgia, serif; --font-mono: "Courier New", monospace;
 }
 .ancestor-header {
   display: flex;

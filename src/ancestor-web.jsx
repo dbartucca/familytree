@@ -781,7 +781,7 @@ export default function AncestorWeb() {
   const [belowGenerations, setBelowGenerations] = useState(0);
   const [showSiblings, setShowSiblings] = useState(false);
   const [viewMode, setViewMode] = useState("web");
-  const [stylePreset, setStylePreset] = useState("heritage");
+  const [stylePreset, setStylePreset] = useState("midnight");
   const [detailsId, setDetailsId] = useState("");
   const [focusHistory, setFocusHistory] = useState([]);
   const [query, setQuery] = useState("");
