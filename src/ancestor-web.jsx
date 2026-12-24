@@ -13,7 +13,7 @@ const FAN_CENTER_RADIUS = 64;
 const FAN_RING_WIDTH = 34;
 const FAN_RING_GAP = 3;
 const MIN_ZOOM = 0.06;
-const MAX_ZOOM = 12;
+const MAX_ZOOM = 100;
 const GENERATION_OPTIONS = [0, 3, 5, 7, 10];
 const TIMELINE_YEAR_WIDTH = 18;
 const TIMELINE_EVENT_CARD_HEIGHT = 58;
@@ -1182,7 +1182,10 @@ function MapChart({ clusters, scale, view, viewportWidth, viewportHeight, onSele
       {clusters.map((cluster) => {
         const count = cluster.events.length;
         const mapScale = Math.max(scale, MIN_ZOOM);
-        const radius = Math.min(16 / mapScale, (8 + Math.log2(count) * 1.5) / mapScale);
+        const zoomFactor = Math.sqrt(mapScale);
+        const radius = Math.max(3, Math.min(16, 8 + Math.log2(count) * 1.5) / zoomFactor) / mapScale;
+        const haloPadding = Math.max(1.25, 4 / zoomFactor) / mapScale;
+        const fontSize = Math.max(4.5, 10 / zoomFactor) / mapScale;
         const locationLabel = cluster.places.length === 1
           ? formatLocation(cluster.places[0].location)
           : `${cluster.places.length} nearby places`;
@@ -1202,9 +1205,9 @@ function MapChart({ clusters, scale, view, viewportWidth, viewportHeight, onSele
               }
             }}
           >
-            <circle className="ancestor-map-cluster__halo" r={radius + 5} />
+            <circle className="ancestor-map-cluster__halo" r={radius + haloPadding} />
             <circle className="ancestor-map-cluster__marker" r={radius} />
-            <text className="ancestor-map-cluster__count" y="4">{count}</text>
+            <text className="ancestor-map-cluster__count" y={fontSize * 0.35} fontSize={fontSize}>{count}</text>
             <title>{`${count} ${count === 1 ? "event" : "events"} · ${locationLabel}`}</title>
           </g>
         );

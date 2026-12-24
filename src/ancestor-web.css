@@ -252,7 +252,7 @@ button, input { font: inherit; }
 .ancestor-map-cluster { cursor: pointer; outline: none; }
 .ancestor-map-cluster__halo { fill: var(--brass); fill-opacity: .24; stroke: var(--brass); stroke-opacity: .4; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ancestor-map-cluster__marker { fill: var(--burgundy); stroke: var(--card); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-.ancestor-map-cluster__count { fill: var(--card); font: 700 10px var(--font-mono); text-anchor: middle; pointer-events: none; }
+.ancestor-map-cluster__count { fill: var(--card); font-family: var(--font-mono); font-weight: 700; text-anchor: middle; pointer-events: none; }
 .ancestor-map-cluster:hover .ancestor-map-cluster__halo, .ancestor-map-cluster:focus-visible .ancestor-map-cluster__halo { fill-opacity: .46; stroke-width: 2; }
 .ancestor-map-panel__events { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 .ancestor-map-panel__events > h3 { flex: 0 0 auto; }
