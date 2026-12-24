@@ -203,6 +203,8 @@ button, input { font: inherit; }
 .ancestor-message { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .ancestor-message--error { padding: 30px; color: var(--burgundy); text-align: center; }
 .ancestor-link { fill: none; stroke: var(--link); stroke-width: 1.5; }
+.ancestor-family-link { fill: none; stroke: var(--link); stroke-width: 1.5; }
+.ancestor-family-dot { fill: var(--brass); stroke: var(--canvas); stroke-width: 1.5; }
 .ancestor-generation-label { fill: var(--muted); font: 9px var(--font-mono); letter-spacing: .12em; }
 .ancestor-node { cursor: pointer; outline: none; }
 .ancestor-node__card { fill: var(--node); stroke: var(--node-border); stroke-width: 1; filter: drop-shadow(0 3px 4px rgba(50, 45, 35, .07)); transition: stroke .15s, filter .15s; }

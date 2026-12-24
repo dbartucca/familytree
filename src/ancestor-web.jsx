@@ -112,6 +112,7 @@ function formatPersonDate(person, prefix) {
 function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSiblings) {
   const rows = Array.from({ length: aboveGenerations + belowGenerations + 1 }, () => []);
   const links = [];
+  const families = [];
   const childrenByParent = new Map();
   for (const person of peopleById.values()) {
     const parentIds = new Set([person.father_id, person.mother_id].filter(Boolean));
@@ -157,7 +158,20 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
 
   const rootNode = addAncestor(root, 0, 0, String(root.id), new Set([root.id]));
 
-  function addDescendants(person, depth, offset, path, pathIds, parentNode, otherParentNode = null) {
+  function getChildFamilies(person) {
+    const families = new Map();
+    for (const child of childrenByParent.get(person.id) || []) {
+      const partnerId = child.father_id === person.id ? child.mother_id : child.father_id;
+      const key = partnerId || "";
+      if (!families.has(key)) families.set(key, { partnerId, children: [] });
+      families.get(key).children.push(child);
+    }
+    return [...families.values()]
+      .map((family) => ({ ...family, children: family.children.sort(birthOrder) }))
+      .sort((a, b) => birthOrder(a.children[0], b.children[0]));
+  }
+
+  function addDescendants(person, depth, offset, path, pathIds, family) {
     const node = {
       key: path,
       person,
@@ -171,96 +185,74 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
     };
     rows[aboveGenerations + depth].push(node);
     maxOffset = Math.max(maxOffset, Math.abs(offset));
-    links.push({ key: `${parentNode.key}-${path}`, from: parentNode, to: node });
-    if (otherParentNode) links.push({ key: `${otherParentNode.key}-${path}`, from: otherParentNode, to: node });
-    if (depth === belowGenerations) return;
+    family.children.push(node);
+    addChildren(person, depth, offset, path, pathIds, node);
+  }
 
-    const children = childrenByParent.get(person.id) || [];
-    if (!children.length) return;
+  function addChildren(person, depth, offset, path, pathIds, parentNode) {
+    if (depth >= belowGenerations) return;
+    const childFamilies = getChildFamilies(person);
+    if (!childFamilies.length) return;
 
-    const otherParentIds = [...new Set(children
-      .map((child) => child.father_id === person.id ? child.mother_id : child.father_id)
-      .filter((id) => id && id !== person.id))];
-    const otherParentNodes = new Map();
-    otherParentIds.forEach((id, index) => {
-      const otherParent = peopleById.get(id);
-      if (!otherParent) return;
-      const partnerOffset = offset + (index % 2 === 0 ? 1 : -1) * (Math.floor(index / 2) + 1);
-      const partnerNode = {
-        key: `${path}.partner.${id}`,
-        person: otherParent,
-        depth: -depth,
-        slot: partnerOffset,
-        kind: "co-parent",
-        path: `${path}.partner.${id}`,
-        side: "co-parent",
-        x: partnerOffset * COLUMN_GAP,
-        y: node.y,
+    const familyGap = 2;
+    const familyWidths = childFamilies.map(({ children }) => Math.max(2, children.length * 2));
+    const totalWidth = familyWidths.reduce((sum, width) => sum + width, 0)
+      + familyGap * (childFamilies.length - 1);
+    let cursor = offset - totalWidth / 2;
+
+    childFamilies.forEach((family, familyIndex) => {
+      const familyWidth = familyWidths[familyIndex];
+      const familyCenter = childFamilies.length === 1
+        ? offset + (family.partnerId ? 0.5 : 0)
+        : cursor + familyWidth / 2;
+      cursor += familyWidth + familyGap;
+
+      const partner = family.partnerId ? peopleById.get(family.partnerId) : null;
+      let partnerNode = null;
+      if (partner) {
+        const partnerOffset = 2 * familyCenter - offset;
+        partnerNode = {
+          key: `${path}.partner.${partner.id}`,
+          person: partner,
+          depth: -depth,
+          slot: partnerOffset,
+          kind: "co-parent",
+          path: `${path}.partner.${partner.id}`,
+          side: "co-parent",
+          x: partnerOffset * COLUMN_GAP,
+          y: parentNode.y,
+        };
+        rows[aboveGenerations + depth].push(partnerNode);
+        maxOffset = Math.max(maxOffset, Math.abs(partnerOffset));
+      }
+
+      const familyNodes = {
+        key: `${path}.family.${family.partnerId || "unknown"}`,
+        parent: parentNode,
+        partner: partnerNode,
+        children: [],
       };
-      rows[aboveGenerations + depth].push(partnerNode);
-      maxOffset = Math.max(maxOffset, Math.abs(partnerOffset));
-      otherParentNodes.set(id, partnerNode);
-    });
+      families.push(familyNodes);
 
-    const childSpacing = 2;
-    for (const [index, child] of children.entries()) {
-      if (pathIds.has(child.id)) continue;
-      const nextPathIds = new Set(pathIds);
-      nextPathIds.add(child.id);
-      const childOffset = offset + (index - (children.length - 1) / 2) * childSpacing;
-      const otherParentId = child.father_id === person.id ? child.mother_id : child.father_id;
-      addDescendants(
-        child,
-        depth + 1,
-        childOffset,
-        `${path}.${child.id}`,
-        nextPathIds,
-        node,
-        otherParentNodes.get(otherParentId) || null,
-      );
-    }
+      family.children.forEach((child, childIndex) => {
+        if (pathIds.has(child.id)) return;
+        const nextPathIds = new Set(pathIds);
+        nextPathIds.add(child.id);
+        const childOffset = familyCenter + (childIndex - (family.children.length - 1) / 2) * 2;
+        addDescendants(
+          child,
+          depth + 1,
+          childOffset,
+          `${path}.${child.id}`,
+          nextPathIds,
+          familyNodes,
+        );
+      });
+    });
   }
 
   if (belowGenerations > 0) {
-    const children = childrenByParent.get(root.id) || [];
-    const otherParentIds = [...new Set(children
-      .map((child) => child.father_id === root.id ? child.mother_id : child.father_id)
-      .filter((id) => id && id !== root.id))];
-    const otherParentNodes = new Map();
-    otherParentIds.forEach((id, index) => {
-      const otherParent = peopleById.get(id);
-      if (!otherParent) return;
-      const partnerOffset = index % 2 === 0
-        ? index / 2 + 1
-        : -(Math.floor(index / 2) + 1);
-      const partnerNode = {
-        key: `${rootNode.key}.partner.${id}`,
-        person: otherParent,
-        depth: 0,
-        slot: partnerOffset,
-        kind: "co-parent",
-        path: `${rootNode.key}.partner.${id}`,
-        side: "co-parent",
-        x: partnerOffset * COLUMN_GAP,
-        y: rootNode.y,
-      };
-      rows[aboveGenerations].push(partnerNode);
-      maxOffset = Math.max(maxOffset, Math.abs(partnerOffset));
-      otherParentNodes.set(id, partnerNode);
-    });
-    for (const [index, child] of children.entries()) {
-      const childOffset = (index - (children.length - 1) / 2) * 2;
-      const otherParentId = child.father_id === root.id ? child.mother_id : child.father_id;
-      addDescendants(
-        child,
-        1,
-        childOffset,
-        `${root.id}.child.${child.id}`,
-        new Set([root.id, child.id]),
-        rootNode,
-        otherParentNodes.get(otherParentId) || null,
-      );
-    }
+    addChildren(root, 0, 0, String(root.id), new Set([root.id]), rootNode);
   }
 
   if (showSiblings) {
@@ -299,7 +291,7 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
   const height = 152 + (aboveGenerations + belowGenerations) * ROW_GAP;
   rows.flat().forEach((node) => { node.x += width / 2; });
 
-  return { rows, links, width, height, aboveGenerations, belowGenerations };
+  return { rows, links, families, width, height, aboveGenerations, belowGenerations };
 }
 
 function buildFan(root, peopleById) {
@@ -487,6 +479,41 @@ function PersonCard({ node, isRoot, onOpen }) {
       <text className="ancestor-node__detail" x={NODE_WIDTH - 14} y="19" textAnchor="end">
         {isRoot ? "FOCUS" : node.side?.toUpperCase()}
       </text>
+    </g>
+  );
+}
+
+function FamilyConnector({ family }) {
+  if (!family.children.length) return null;
+  const { parent, partner, children } = family;
+  const orderedChildren = [...children].sort((a, b) => a.x - b.x);
+  const junctionX = partner ? (parent.x + partner.x) / 2 : parent.x;
+  const junctionY = parent.y + NODE_HEIGHT / 2 + 12;
+  const branchY = orderedChildren[0].y - NODE_HEIGHT / 2 - 18;
+  const childStart = orderedChildren[0].x;
+  const childEnd = orderedChildren[orderedChildren.length - 1].x;
+  const segments = [];
+
+  if (partner) {
+    const coupleStart = Math.min(parent.x, partner.x) + NODE_WIDTH / 2;
+    const coupleEnd = Math.max(parent.x, partner.x) - NODE_WIDTH / 2;
+    segments.push(`M ${parent.x} ${parent.y + NODE_HEIGHT / 2} V ${junctionY}`);
+    segments.push(`M ${partner.x} ${partner.y + NODE_HEIGHT / 2} V ${junctionY}`);
+    segments.push(`M ${coupleStart} ${junctionY} H ${coupleEnd}`);
+  } else {
+    segments.push(`M ${parent.x} ${parent.y + NODE_HEIGHT / 2} V ${junctionY}`);
+  }
+
+  segments.push(`M ${junctionX} ${junctionY} V ${branchY}`);
+  segments.push(`M ${Math.min(junctionX, childStart)} ${branchY} H ${Math.max(junctionX, childEnd)}`);
+  orderedChildren.forEach((child) => {
+    segments.push(`M ${child.x} ${branchY} V ${child.y - NODE_HEIGHT / 2}`);
+  });
+
+  return (
+    <g className="ancestor-family-connector" pointerEvents="none">
+      <path className="ancestor-family-link" d={segments.join(" ")} />
+      <circle className="ancestor-family-dot" cx={junctionX} cy={junctionY} r="4" />
     </g>
   );
 }
@@ -1148,6 +1175,9 @@ export default function AncestorWeb() {
                         className="ancestor-link"
                         d={`M ${from.x} ${from.y + NODE_HEIGHT / 2} C ${from.x} ${from.y + ROW_GAP * 0.56}, ${to.x} ${to.y - ROW_GAP * 0.56}, ${to.x} ${to.y - NODE_HEIGHT / 2}`}
                       />
+                    ))}
+                    {web.families.map((family) => (
+                      <FamilyConnector key={family.key} family={family} />
                     ))}
                     {web.rows.flat().map((node) => (
                       <PersonCard
