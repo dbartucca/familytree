@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowUpRight, ChevronDown, Minus, Plus, Search, Sparkles } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, Minus, Plus, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -54,6 +54,18 @@ function compactLifeDates(person) {
   if (person.birth_year) return `Born ${person.birth_year}`;
   if (person.death_year) return `Died ${person.death_year}`;
   return "Dates unknown";
+}
+
+function formatPersonDate(person, prefix) {
+  const year = person[`${prefix}_year`];
+  const month = Number(person[`${prefix}_month`]);
+  const day = Number(person[`${prefix}_day`]);
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const dateParts = [];
+  if (month >= 1 && month <= 12) dateParts.push(monthNames[month - 1]);
+  if (day) dateParts.push(day);
+  if (year) dateParts.push(year);
+  return dateParts.length ? dateParts.join(" ") : "Unknown";
 }
 
 function buildWeb(root, peopleById, generations) {
@@ -202,7 +214,7 @@ function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
   ].join(" ");
 }
 
-function PersonCard({ node, isRoot, onChoose }) {
+function PersonCard({ node, isRoot, onOpen }) {
   const person = node.person;
   const label = fullName(person);
   const [photoState, setPhotoState] = useState({
@@ -239,12 +251,12 @@ function PersonCard({ node, isRoot, onChoose }) {
       transform={`translate(${node.x - NODE_WIDTH / 2}, ${node.y - NODE_HEIGHT / 2})`}
       role="button"
       tabIndex={0}
-      aria-label={`Center the ancestor web on ${label}`}
-      onClick={() => onChoose(person.id)}
+      aria-label={`View details for ${label}`}
+      onClick={() => onOpen(person)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onChoose(person.id);
+          onOpen(person);
         }
       }}
     >
@@ -282,7 +294,7 @@ function PersonCard({ node, isRoot, onChoose }) {
   );
 }
 
-function FanChart({ chart, scale, onChoose }) {
+function FanChart({ chart, scale, onOpen }) {
   const center = chart.width / 2;
 
   return chart.nodes.slice(1).map((node) => {
@@ -314,12 +326,12 @@ function FanChart({ chart, scale, onChoose }) {
         className="ancestor-fan-sector"
         role="button"
         tabIndex={0}
-        aria-label={`Center the ancestor web on ${personName}, ${node.depth} generations back`}
-        onClick={() => onChoose(node.person.id)}
+        aria-label={`View details for ${personName}, ${node.depth} generations back`}
+        onClick={() => onOpen(node.person)}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            onChoose(node.person.id);
+            onOpen(node.person);
           }
         }}
       >
@@ -354,11 +366,79 @@ function FanChart({ chart, scale, onChoose }) {
   });
 }
 
+function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
+  const [photoExtension, setPhotoExtension] = useState("jpg");
+  const [hasPhoto, setHasPhoto] = useState(true);
+  const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photoExtension}`;
+  const parents = [
+    ["Father", person.father_id],
+    ["Mother", person.mother_id],
+  ].map(([label, id]) => ({ label, person: id ? peopleById.get(id) : null }))
+    .filter(({ person: parent }) => parent);
+
+  function onPhotoError() {
+    if (photoExtension === "jpg") setPhotoExtension("png");
+    else setHasPhoto(false);
+  }
+
+  return (
+    <aside className="ancestor-person-panel" aria-label={`Details for ${fullName(person)}`}>
+      <div className="ancestor-person-panel__header">
+        <span>PERSON DETAILS</span>
+        <button type="button" aria-label="Close person details" onClick={onClose}><X size={18} /></button>
+      </div>
+      <div className="ancestor-person-panel__identity">
+        {hasPhoto && (
+          <img
+            className="ancestor-person-panel__photo"
+            src={photoUrl}
+            alt={`Portrait of ${fullName(person)}`}
+            onError={onPhotoError}
+          />
+        )}
+        <div>
+          <h2>{fullName(person)}</h2>
+          <p>{person.gender === "F" ? "Female" : person.gender === "M" ? "Male" : "Person"}</p>
+        </div>
+      </div>
+      <dl className="ancestor-person-panel__facts">
+        <div><dt>Born</dt><dd>{formatPersonDate(person, "birth")}</dd></div>
+        <div><dt>Died</dt><dd>{formatPersonDate(person, "death")}</dd></div>
+        {person.married_name && <div><dt>Married name</dt><dd>{person.married_name}</dd></div>}
+        {person.military && <div><dt>Military</dt><dd>{person.military}</dd></div>}
+      </dl>
+      {person.description && (
+        <section className="ancestor-person-panel__section">
+          <h3>About</h3>
+          <p>{person.description}</p>
+        </section>
+      )}
+      {parents.length > 0 && (
+        <section className="ancestor-person-panel__section">
+          <h3>Parents</h3>
+          <div className="ancestor-person-panel__parents">
+            {parents.map(({ label, person: parent }) => (
+              <button type="button" key={label} onClick={() => onOpen(parent)}>
+                <span>{label}</span>
+                <strong>{fullName(parent)}</strong>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      <button className="ancestor-person-panel__center" type="button" onClick={() => onCenter(person.id)}>
+        Center chart here
+      </button>
+    </aside>
+  );
+}
+
 export default function AncestorWeb() {
   const [people, setPeople] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [generations, setGenerations] = useState(3);
   const [viewMode, setViewMode] = useState("web");
+  const [detailsId, setDetailsId] = useState("");
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -405,6 +485,7 @@ export default function AncestorWeb() {
 
   const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
   const selectedPerson = peopleById.get(selectedId);
+  const detailsPerson = peopleById.get(detailsId);
   const web = useMemo(
     () => selectedPerson ? buildWeb(selectedPerson, peopleById, generations) : null,
     [selectedPerson, peopleById, generations],
@@ -427,6 +508,15 @@ export default function AncestorWeb() {
       .sort((a, b) => fullName(a).localeCompare(fullName(b)))
       .slice(0, 8);
   }, [people, query]);
+
+  useEffect(() => {
+    if (!detailsPerson) return undefined;
+    function closeDetails(event) {
+      if (event.key === "Escape") setDetailsId("");
+    }
+    document.addEventListener("keydown", closeDetails);
+    return () => document.removeEventListener("keydown", closeDetails);
+  }, [detailsPerson]);
 
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
@@ -457,8 +547,18 @@ export default function AncestorWeb() {
     return () => observer.disconnect();
   }, [fitView]);
 
-  function choosePerson(id) {
+  function centerPerson(id) {
     setSelectedId(id);
+    setDetailsId("");
+    setQuery("");
+    setSearchOpen(false);
+    pointersRef.current.clear();
+    gestureRef.current = null;
+    setDragging(false);
+  }
+
+  function openPersonDetails(person) {
+    setDetailsId(person.id);
     setQuery("");
     setSearchOpen(false);
     pointersRef.current.clear();
@@ -467,7 +567,7 @@ export default function AncestorWeb() {
   }
 
   function onPointerDown(event) {
-    if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest(".ancestor-zoom")) return;
+    if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest(".ancestor-zoom, .ancestor-person-panel")) return;
     const pointers = pointersRef.current;
     if (pointers.size >= 2) return;
     const onPerson = event.target.closest(".ancestor-node, .ancestor-fan-sector");
@@ -635,7 +735,7 @@ export default function AncestorWeb() {
               }}
               onKeyDown={(event) => {
                 if (event.key === "Escape") setSearchOpen(false);
-                if (event.key === "Enter" && results[0]) choosePerson(results[0].id);
+                if (event.key === "Enter" && results[0]) centerPerson(results[0].id);
               }}
             />
             <ChevronDown size={16} aria-hidden="true" />
@@ -643,7 +743,7 @@ export default function AncestorWeb() {
           {searchOpen && query.trim() && (
             <div className="ancestor-search-results">
               {results.length ? results.map((person) => (
-                <button key={person.id} type="button" onClick={() => choosePerson(person.id)}>
+                <button key={person.id} type="button" onClick={() => centerPerson(person.id)}>
                   <span>{fullName(person)}</span>
                   <small>{lifeDates(person)}</small>
                 </button>
@@ -707,7 +807,7 @@ export default function AncestorWeb() {
       </section>
 
       <section
-        className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}`}
+        className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
         aria-label={viewMode === "fan" ? "Interactive ancestor fan chart" : "Interactive ancestor graph"}
         onPointerDown={onPointerDown}
@@ -754,17 +854,17 @@ export default function AncestorWeb() {
                         key={node.key}
                         node={node}
                         isRoot={node.depth === 0}
-                        onChoose={choosePerson}
+                        onOpen={openPersonDetails}
                       />
                     ))}
                   </>
                 ) : (
                   <>
-                    <FanChart chart={fan} scale={view.scale} onChoose={choosePerson} />
+                    <FanChart chart={fan} scale={view.scale} onOpen={openPersonDetails} />
                     <PersonCard
                       node={fan.nodes[0]}
                       isRoot
-                      onChoose={choosePerson}
+                      onOpen={openPersonDetails}
                     />
                   </>
                 )}
@@ -773,7 +873,7 @@ export default function AncestorWeb() {
             <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
               {viewMode === "fan" ? "Each ring is a generation" : "Ancestors branch upward"}
-              <span>·</span> Click a person to re-center
+              <span>·</span> Click a person for details
             </div>
             <div className="ancestor-zoom" aria-label="Zoom controls">
               <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
@@ -787,6 +887,16 @@ export default function AncestorWeb() {
                 <ArrowDownLeft size={16} />
               </button>
             </div>
+            {detailsPerson && (
+              <PersonDetailsPanel
+                key={detailsPerson.id}
+                person={detailsPerson}
+                peopleById={peopleById}
+                onClose={() => setDetailsId("")}
+                onCenter={centerPerson}
+                onOpen={openPersonDetails}
+              />
+            )}
           </>
         )}
       </section>
