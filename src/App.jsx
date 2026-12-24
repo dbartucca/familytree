@@ -1,5 +1,5 @@
-import FamilyRegister from './family-register.jsx'
+import AncestorWeb from './ancestor-web.jsx'
 
 export default function App() {
-  return <FamilyRegister/>
+  return <AncestorWeb />
 }
