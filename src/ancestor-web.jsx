@@ -14,6 +14,18 @@ const FAN_RING_WIDTH = 34;
 const FAN_RING_GAP = 3;
 const MIN_ZOOM = 0.06;
 const MAX_ZOOM = 12;
+const STYLE_PRESETS = [
+  { id: "heritage", label: "Heritage" },
+  { id: "midnight", label: "Midnight" },
+  { id: "woodland", label: "Woodland" },
+  { id: "ocean", label: "Ocean" },
+  { id: "rose", label: "Rose" },
+  { id: "slate", label: "Slate" },
+  { id: "sepia", label: "Sepia" },
+  { id: "emerald", label: "Emerald" },
+  { id: "lavender", label: "Lavender" },
+  { id: "sunset", label: "Sunset" },
+];
 
 function fetchCsv(url) {
   return new Promise((resolve, reject) => {
@@ -438,6 +450,7 @@ export default function AncestorWeb() {
   const [selectedId, setSelectedId] = useState("");
   const [generations, setGenerations] = useState(3);
   const [viewMode, setViewMode] = useState("web");
+  const [stylePreset, setStylePreset] = useState("heritage");
   const [detailsId, setDetailsId] = useState("");
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -696,7 +709,7 @@ export default function AncestorWeb() {
   }
 
   return (
-    <main className="ancestor-app">
+    <main className="ancestor-app" data-style={stylePreset}>
       <header className="ancestor-header">
         <div className="ancestor-brand">
           <div className="ancestor-mark" aria-hidden="true">
@@ -711,7 +724,15 @@ export default function AncestorWeb() {
             <h1>Ancestor web</h1>
           </div>
         </div>
-        <div className="ancestor-header-note"><Sparkles size={15} /> Follow the lines back</div>
+        <div className="ancestor-header-actions">
+          <label className="ancestor-style-setting">
+            <span>STYLE</span>
+            <select value={stylePreset} onChange={(event) => setStylePreset(event.target.value)} aria-label="Visual style">
+              {STYLE_PRESETS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <div className="ancestor-header-note"><Sparkles size={15} /> Follow the lines back</div>
+        </div>
       </header>
 
       <section className="ancestor-toolbar" aria-label="Ancestor web controls">
