@@ -243,7 +243,7 @@ button, input { font: inherit; }
 .ancestor-person-panel__parents button:hover { border-color: var(--brass); }
 .ancestor-person-panel__parents span { color: var(--muted); font-size: 10px; }
 .ancestor-person-panel__parents strong { color: var(--ink); font: 13px var(--font-display); }
-.ancestor-person-panel__center { margin-top: auto; padding: 12px; border: 0; border-radius: 6px; background: var(--burgundy); color: var(--card); font-size: 12px; cursor: pointer; }
+.ancestor-person-panel__center { margin-top: 0; padding: 12px; border: 0; border-radius: 6px; background: var(--burgundy); color: var(--card); font-size: 12px; cursor: pointer; }
 .ancestor-person-panel__center:hover { filter: brightness(.9); }
 .ancestor-canvas--details-open .ancestor-zoom { right: auto; left: 20px; }
 

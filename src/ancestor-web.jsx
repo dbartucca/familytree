@@ -68,6 +68,22 @@ function fullName(person) {
     .join(" ");
 }
 
+function birthOrder(a, b) {
+  const yearA = Number(a.birth_year);
+  const yearB = Number(b.birth_year);
+  const hasBirthA = Number.isFinite(yearA) && yearA > 0;
+  const hasBirthB = Number.isFinite(yearB) && yearB > 0;
+  if (hasBirthA !== hasBirthB) return hasBirthA ? -1 : 1;
+  if (hasBirthA && yearA !== yearB) return yearA - yearB;
+  if (hasBirthA && hasBirthB) {
+    const monthDifference = (Number(a.birth_month) || 0) - (Number(b.birth_month) || 0);
+    if (monthDifference) return monthDifference;
+    const dayDifference = (Number(a.birth_day) || 0) - (Number(b.birth_day) || 0);
+    if (dayDifference) return dayDifference;
+  }
+  return fullName(a).localeCompare(fullName(b)) || a.id.localeCompare(b.id);
+}
+
 function lifeDates(person) {
   if (!person.birth_year && !person.death_year) return "Dates unknown";
   if (!person.death_year) return `Born ${person.birth_year || "unknown"}`;
@@ -104,7 +120,7 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
       childrenByParent.get(parentId).push(person);
     }
   }
-  childrenByParent.forEach((children) => children.sort((a, b) => fullName(a).localeCompare(fullName(b))));
+  childrenByParent.forEach((children) => children.sort(birthOrder));
   let maxOffset = 0;
 
   function addAncestor(person, depth, slot, path, pathIds, childNode = null, side = null) {
@@ -141,13 +157,12 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
 
   const rootNode = addAncestor(root, 0, 0, String(root.id), new Set([root.id]));
 
-  function addDescendants(person, depth, slot, path, pathIds, parentNode) {
-    const offset = slot - (2 ** depth - 1) / 2;
+  function addDescendants(person, depth, offset, path, pathIds, parentNode, otherParentNode = null) {
     const node = {
       key: path,
       person,
       depth: -depth,
-      slot,
+      slot: offset,
       kind: "descendant",
       path,
       side: null,
@@ -157,19 +172,94 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
     rows[aboveGenerations + depth].push(node);
     maxOffset = Math.max(maxOffset, Math.abs(offset));
     links.push({ key: `${parentNode.key}-${path}`, from: parentNode, to: node });
+    if (otherParentNode) links.push({ key: `${otherParentNode.key}-${path}`, from: otherParentNode, to: node });
     if (depth === belowGenerations) return;
 
-    for (const [index, child] of (childrenByParent.get(person.id) || []).entries()) {
+    const children = childrenByParent.get(person.id) || [];
+    if (!children.length) return;
+
+    const otherParentIds = [...new Set(children
+      .map((child) => child.father_id === person.id ? child.mother_id : child.father_id)
+      .filter((id) => id && id !== person.id))];
+    const otherParentNodes = new Map();
+    otherParentIds.forEach((id, index) => {
+      const otherParent = peopleById.get(id);
+      if (!otherParent) return;
+      const partnerOffset = offset + (index % 2 === 0 ? 1 : -1) * (Math.floor(index / 2) + 1);
+      const partnerNode = {
+        key: `${path}.partner.${id}`,
+        person: otherParent,
+        depth: -depth,
+        slot: partnerOffset,
+        kind: "co-parent",
+        path: `${path}.partner.${id}`,
+        side: "co-parent",
+        x: partnerOffset * COLUMN_GAP,
+        y: node.y,
+      };
+      rows[aboveGenerations + depth].push(partnerNode);
+      maxOffset = Math.max(maxOffset, Math.abs(partnerOffset));
+      otherParentNodes.set(id, partnerNode);
+    });
+
+    const childSpacing = 2;
+    for (const [index, child] of children.entries()) {
       if (pathIds.has(child.id)) continue;
       const nextPathIds = new Set(pathIds);
       nextPathIds.add(child.id);
-      addDescendants(child, depth + 1, slot * 2 + index, `${path}.${child.id}`, nextPathIds, node);
+      const childOffset = offset + (index - (children.length - 1) / 2) * childSpacing;
+      const otherParentId = child.father_id === person.id ? child.mother_id : child.father_id;
+      addDescendants(
+        child,
+        depth + 1,
+        childOffset,
+        `${path}.${child.id}`,
+        nextPathIds,
+        node,
+        otherParentNodes.get(otherParentId) || null,
+      );
     }
   }
 
   if (belowGenerations > 0) {
-    for (const [index, child] of (childrenByParent.get(root.id) || []).entries()) {
-      addDescendants(child, 1, index, `${root.id}.child.${child.id}`, new Set([root.id, child.id]), rootNode);
+    const children = childrenByParent.get(root.id) || [];
+    const otherParentIds = [...new Set(children
+      .map((child) => child.father_id === root.id ? child.mother_id : child.father_id)
+      .filter((id) => id && id !== root.id))];
+    const otherParentNodes = new Map();
+    otherParentIds.forEach((id, index) => {
+      const otherParent = peopleById.get(id);
+      if (!otherParent) return;
+      const partnerOffset = index % 2 === 0
+        ? index / 2 + 1
+        : -(Math.floor(index / 2) + 1);
+      const partnerNode = {
+        key: `${rootNode.key}.partner.${id}`,
+        person: otherParent,
+        depth: 0,
+        slot: partnerOffset,
+        kind: "co-parent",
+        path: `${rootNode.key}.partner.${id}`,
+        side: "co-parent",
+        x: partnerOffset * COLUMN_GAP,
+        y: rootNode.y,
+      };
+      rows[aboveGenerations].push(partnerNode);
+      maxOffset = Math.max(maxOffset, Math.abs(partnerOffset));
+      otherParentNodes.set(id, partnerNode);
+    });
+    for (const [index, child] of children.entries()) {
+      const childOffset = (index - (children.length - 1) / 2) * 2;
+      const otherParentId = child.father_id === root.id ? child.mother_id : child.father_id;
+      addDescendants(
+        child,
+        1,
+        childOffset,
+        `${root.id}.child.${child.id}`,
+        new Set([root.id, child.id]),
+        rootNode,
+        otherParentNodes.get(otherParentId) || null,
+      );
     }
   }
 
@@ -183,10 +273,13 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
     const siblings = [...siblingIds]
       .map((id) => peopleById.get(id))
       .filter(Boolean)
-      .sort((a, b) => fullName(a).localeCompare(fullName(b)));
-    const rootIndex = Math.floor((siblings.length + 1) / 2);
+      .sort(birthOrder);
+    const occupiedRootOffset = Math.max(
+      0,
+      ...rows[aboveGenerations].map((node) => Math.abs(node.x / COLUMN_GAP)),
+    );
     siblings.forEach((person, index) => {
-      const offset = index < rootIndex ? index - rootIndex : index - rootIndex + 1;
+      const offset = -(occupiedRootOffset + siblings.length - index);
       rows[aboveGenerations].push({
         key: `sibling.${person.id}`,
         person,
@@ -491,13 +584,13 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
   const people = [...peopleById.values()];
   const children = people
     .filter((child) => child.father_id === person.id || child.mother_id === person.id)
-    .sort((a, b) => fullName(a).localeCompare(fullName(b)));
+    .sort(birthOrder);
   const siblings = people
     .filter((candidate) => candidate.id !== person.id && (
       (person.father_id && candidate.father_id === person.father_id)
       || (person.mother_id && candidate.mother_id === person.mother_id)
     ))
-    .sort((a, b) => fullName(a).localeCompare(fullName(b)));
+    .sort(birthOrder);
 
   function onPhotoError() {
     if (photoExtension === "jpg") setPhotoExtension("png");
@@ -510,6 +603,9 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
         <span>PERSON DETAILS</span>
         <button type="button" aria-label="Close person details" onClick={onClose}><X size={18} /></button>
       </div>
+      <button className="ancestor-person-panel__center" type="button" onClick={() => onCenter(person.id)}>
+        Center chart here
+      </button>
       <div className="ancestor-person-panel__identity">
         {hasPhoto && (
           <img
@@ -577,9 +673,6 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
           </div>
         </section>
       )}
-      <button className="ancestor-person-panel__center" type="button" onClick={() => onCenter(person.id)}>
-        Center chart here
-      </button>
     </aside>
   );
 }
