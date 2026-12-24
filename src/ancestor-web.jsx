@@ -112,6 +112,18 @@ function formatTimelineDate(date) {
   return String(date.year);
 }
 
+function formatLocation(location) {
+  const parts = [
+    location.details,
+    location.village,
+    location.town,
+    location.county,
+    location.state,
+    location.country,
+  ].map((part) => (part || "").trim()).filter(Boolean);
+  return [...new Set(parts)].join(", ");
+}
+
 function birthOrder(a, b) {
   const yearA = Number(a.birth_year);
   const yearB = Number(b.birth_year);
@@ -611,6 +623,8 @@ function buildTimeline(root, peopleById, marriages) {
       position: timelineDatePosition(date),
       title: type === "birth" ? `${name} was born` : `${name} died`,
       person,
+      participants: [person],
+      locationId: person[`${type}_location_id`],
       people: [person.id],
       focusEvent: person.id === root.id,
     });
@@ -635,6 +649,8 @@ function buildTimeline(root, peopleById, marriages) {
       position: timelineDatePosition(date),
       title: `${couple} got married`,
       person: peopleById.get(relativeIds[0]),
+      participants: partnerIds.map((id) => peopleById.get(id)).filter(Boolean),
+      locationId: marriage.location_id,
       people: relativeIds,
       focusEvent: relativeIds.includes(root.id),
     });
@@ -652,8 +668,9 @@ function buildTimeline(root, peopleById, marriages) {
         : rootEvents[0]?.position || new Date().getFullYear() + 0.5;
   const focusYear = Math.floor(focusPosition);
   const eventYears = events.map((event) => event.date.year);
+  const presentYear = new Date().getFullYear();
   const minYear = eventYears.length ? Math.min(...eventYears, focusYear) : focusYear - 50;
-  const maxYear = eventYears.length ? Math.max(...eventYears, focusYear) : focusYear + 50;
+  const maxYear = Math.max(presentYear, ...eventYears, focusYear);
 
   events.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
   const laneEnds = [];
@@ -856,7 +873,7 @@ function WeddingRingsIcon({ className, x, y }) {
   );
 }
 
-function TimelineChart({ chart, selectedYear, onOpen }) {
+function TimelineChart({ chart, selectedYear, onOpenEvent }) {
   const firstGridYear = Math.ceil(chart.minYear / 10) * 10;
   const yearLines = [];
   for (let year = firstGridYear; year <= chart.maxYear; year += 10) {
@@ -915,11 +932,11 @@ function TimelineChart({ chart, selectedYear, onOpen }) {
             role="button"
             tabIndex={0}
             aria-label={`${eventDate}: ${event.title}`}
-            onClick={() => onOpen(event.person)}
+            onClick={() => onOpenEvent(event)}
             onKeyDown={(keyboardEvent) => {
               if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
                 keyboardEvent.preventDefault();
-                onOpen(event.person);
+                onOpenEvent(event);
               }
             }}
           >
@@ -1211,9 +1228,45 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
   );
 }
 
+function TimelineEventPanel({ event, locationsById, onClose, onOpenPerson }) {
+  const location = event.locationId ? locationsById.get(event.locationId) : null;
+  const eventType = event.type === "marriage" ? "Wedding" : event.type === "birth" ? "Birth" : "Death";
+  const locationName = location ? formatLocation(location) : "";
+
+  return (
+    <aside className="ancestor-person-panel ancestor-event-panel" aria-label={`${eventType} event details`}>
+      <div className="ancestor-person-panel__header">
+        <span>EVENT DETAILS</span>
+        <button type="button" aria-label="Close event details" onClick={onClose}><X size={18} /></button>
+      </div>
+      <div className="ancestor-person-panel__identity">
+        <div>
+          <h2>{eventType}</h2>
+          <p>{formatTimelineDate(event.date)}</p>
+        </div>
+      </div>
+      <dl className="ancestor-person-panel__facts">
+        <div><dt>Location</dt><dd>{locationName || "Not recorded"}</dd></div>
+      </dl>
+      <section className="ancestor-person-panel__section">
+        <h3>Participants</h3>
+        <div className="ancestor-person-panel__parents">
+          {event.participants.map((person) => (
+            <button type="button" key={person.id} onClick={() => onOpenPerson(person)}>
+              <strong>{fullName(person)}</strong>
+              <span>{lifeDates(person)}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </aside>
+  );
+}
+
 export default function AncestorWeb() {
   const [people, setPeople] = useState([]);
   const [marriages, setMarriages] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [aboveGenerations, setAboveGenerations] = useState(3);
   const [belowGenerations, setBelowGenerations] = useState(0);
@@ -1223,6 +1276,7 @@ export default function AncestorWeb() {
   const [timelineCursorYear, setTimelineCursorYear] = useState(new Date().getFullYear());
   const [stylePreset, setStylePreset] = useState("midnight");
   const [detailsId, setDetailsId] = useState("");
+  const [selectedTimelineEvent, setSelectedTimelineEvent] = useState(null);
   const [focusHistory, setFocusHistory] = useState([]);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -1239,9 +1293,10 @@ export default function AncestorWeb() {
     let active = true;
     async function loadPeople() {
       try {
-        const [rows, marriageRows] = await Promise.all([
+        const [rows, marriageRows, locationRows] = await Promise.all([
           fetchCsv(`${DATA_BASE}people.csv`),
           fetchCsv(`${DATA_BASE}marriages.csv`),
+          fetchCsv(`${DATA_BASE}location.csv`),
         ]);
         if (!active) return;
         const cleanPeople = rows
@@ -1257,9 +1312,17 @@ export default function AncestorWeb() {
           ...marriage,
           husband: String(marriage.husband || "").trim(),
           wife: String(marriage.wife || "").trim(),
+          location_id: String(marriage.location_id || "").trim(),
         }));
+        const cleanLocations = locationRows
+          .filter((location) => location.location_id)
+          .map((location) => ({
+            ...location,
+            location_id: String(location.location_id).trim(),
+          }));
         setPeople(cleanPeople);
         setMarriages(cleanMarriages);
+        setLocations(cleanLocations);
         setSelectedId(cleanPeople[0].id);
       } catch (error) {
         if (active) setLoadError(`The family register could not be loaded. ${error.message}`);
@@ -1278,6 +1341,7 @@ export default function AncestorWeb() {
   }, []);
 
   const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
+  const locationsById = useMemo(() => new Map(locations.map((location) => [location.location_id, location])), [locations]);
   const selectedPerson = peopleById.get(selectedId);
   const detailsPerson = peopleById.get(detailsId);
   const web = useMemo(
@@ -1312,13 +1376,16 @@ export default function AncestorWeb() {
   }, [people, query]);
 
   useEffect(() => {
-    if (!detailsPerson) return undefined;
+    if (!detailsPerson && !selectedTimelineEvent) return undefined;
     function closeDetails(event) {
-      if (event.key === "Escape") setDetailsId("");
+      if (event.key === "Escape") {
+        setDetailsId("");
+        setSelectedTimelineEvent(null);
+      }
     }
     document.addEventListener("keydown", closeDetails);
     return () => document.removeEventListener("keydown", closeDetails);
-  }, [detailsPerson]);
+  }, [detailsPerson, selectedTimelineEvent]);
 
   useEffect(() => {
     if (!timeline) return;
@@ -1369,6 +1436,7 @@ export default function AncestorWeb() {
     }
     setSelectedId(id);
     setDetailsId("");
+    setSelectedTimelineEvent(null);
     setQuery("");
     setSearchOpen(false);
     pointersRef.current.clear();
@@ -1382,6 +1450,7 @@ export default function AncestorWeb() {
     setFocusHistory((history) => history.slice(0, -1));
     setSelectedId(previousId);
     setDetailsId("");
+    setSelectedTimelineEvent(null);
     setQuery("");
     setSearchOpen(false);
     pointersRef.current.clear();
@@ -1391,11 +1460,17 @@ export default function AncestorWeb() {
 
   function openPersonDetails(person) {
     setDetailsId(person.id);
+    setSelectedTimelineEvent(null);
     setQuery("");
     setSearchOpen(false);
     pointersRef.current.clear();
     gestureRef.current = null;
     setDragging(false);
+  }
+
+  function openTimelineEvent(event) {
+    setDetailsId("");
+    setSelectedTimelineEvent(event);
   }
 
   function jumpToTimelineYear(event) {
@@ -1699,16 +1774,16 @@ export default function AncestorWeb() {
             {viewMode === "fan"
               ? `${fan.maxDepth} generations back`
               : viewMode === "timeline"
-                ? `${timeline.minYear}–${timeline.maxYear}`
+                ? `${timeline.minYear}–Present`
                 : `${aboveGenerations} up · ${belowGenerations} down`}
           </span>
         )}
       </section>
 
       <section
-        className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson ? " ancestor-canvas--details-open" : ""}`}
+        className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson || selectedTimelineEvent ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
-        aria-label={viewMode === "fan" ? "Interactive ancestor fan chart" : "Interactive ancestor graph"}
+        aria-label={viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : "Interactive ancestor graph"}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1787,7 +1862,7 @@ export default function AncestorWeb() {
                   <TimelineChart
                     chart={timeline}
                     selectedYear={timelineCursorYear}
-                    onOpen={openPersonDetails}
+                    onOpenEvent={openTimelineEvent}
                   />
                 ) : (
                   <>
@@ -1840,6 +1915,14 @@ export default function AncestorWeb() {
                 onClose={() => setDetailsId("")}
                 onCenter={centerPerson}
                 onOpen={openPersonDetails}
+              />
+            )}
+            {selectedTimelineEvent && (
+              <TimelineEventPanel
+                event={selectedTimelineEvent}
+                locationsById={locationsById}
+                onClose={() => setSelectedTimelineEvent(null)}
+                onOpenPerson={openPersonDetails}
               />
             )}
           </>
