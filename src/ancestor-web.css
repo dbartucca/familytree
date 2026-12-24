@@ -240,10 +240,15 @@ button, input { font: inherit; }
 .ancestor-timeline-axis-marker--birth { fill: var(--brass); }
 .ancestor-timeline-axis-marker--marriage { fill: var(--female); stroke: var(--brass); }
 .ancestor-timeline-axis-marker--death { fill: var(--burgundy); }
-.ancestor-map-water { fill: var(--page); stroke: var(--line); stroke-width: 1; }
-.ancestor-map-graticule { stroke: var(--line); stroke-width: 1; opacity: .48; }
-.ancestor-map-land { fill: var(--node-border); fill-opacity: .58; stroke: var(--link); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
-.ancestor-map-label { fill: var(--muted); font: 10px var(--font-mono); letter-spacing: .08em; }
+.ancestor-map-background { fill: var(--canvas); }
+.ancestor-map-tiles { pointer-events: none; }
+.ancestor-map-attribution { position: absolute; z-index: 2; top: 12px; right: 20px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--muted); font: 10px var(--font-ui); opacity: .95; }
+.ancestor-map-attribution a { color: var(--ink); text-decoration: none; }
+.ancestor-map-attribution a:hover { text-decoration: underline; }
+.ancestor-map-tile-error { pointer-events: none; }
+.ancestor-map-tile-error rect { fill: var(--card); fill-opacity: .94; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ancestor-map-tile-error text { fill: var(--ink); font: 13px var(--font-ui); text-anchor: middle; }
+.ancestor-map-tile-error text:last-child { fill: var(--muted); font-size: 11px; }
 .ancestor-map-cluster { cursor: pointer; outline: none; }
 .ancestor-map-cluster__halo { fill: var(--brass); fill-opacity: .24; stroke: var(--brass); stroke-opacity: .4; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ancestor-map-cluster__marker { fill: var(--burgundy); stroke: var(--card); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -335,6 +340,7 @@ button, input { font: inherit; }
   .ancestor-footer-tip { display: none !important; }
   .ancestor-canvas-hint { left: 12px; bottom: 15px; font-size: 9px; }
   .ancestor-zoom { right: 12px; bottom: 12px; }
+  .ancestor-map-attribution { top: 10px; right: 12px; }
   .ancestor-person-panel { top: auto; right: 0; bottom: 0; left: 0; width: 100%; max-height: 76%; gap: 14px; padding: 14px 16px 16px; border-top: 1px solid var(--line); border-left: 0; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px rgba(37, 43, 59, .14); }
   .ancestor-person-panel__identity h2 { font-size: 19px; }
   .ancestor-canvas--details-open .ancestor-zoom { right: auto; left: 12px; }

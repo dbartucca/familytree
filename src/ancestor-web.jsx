@@ -20,18 +20,15 @@ const TIMELINE_EVENT_CARD_HEIGHT = 58;
 const TIMELINE_LANE_GAP = 82;
 const TIMELINE_INITIAL_SCALE = 1.3;
 const MAP_WIDTH = 1200;
-const MAP_HEIGHT = 600;
+const MAP_LATITUDE_LIMIT = 70;
+function mercatorLatitudeFraction(latitude) {
+  const radians = (latitude * Math.PI) / 180;
+  return (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2;
+}
+const MAP_MERCATOR_TOP = mercatorLatitudeFraction(MAP_LATITUDE_LIMIT);
+const MAP_MERCATOR_BOTTOM = mercatorLatitudeFraction(-MAP_LATITUDE_LIMIT);
+const MAP_HEIGHT = MAP_WIDTH * (MAP_MERCATOR_BOTTOM - MAP_MERCATOR_TOP);
 const MAP_LAYOUT = { width: MAP_WIDTH, height: MAP_HEIGHT };
-const MAP_LAND_POLYGONS = [
-  [[-168, 70], [-145, 72], [-128, 62], [-112, 58], [-102, 50], [-82, 50], [-60, 47], [-78, 20], [-97, 15], [-112, 28], [-128, 48], [-150, 58]],
-  [[-80, 12], [-66, 9], [-50, -2], [-35, -8], [-40, -22], [-54, -34], [-68, -55], [-76, -36], [-79, -10]],
-  [[-11, 36], [-8, 48], [5, 58], [18, 70], [42, 66], [56, 55], [42, 42], [30, 35], [15, 36]],
-  [[-17, 35], [8, 37], [33, 31], [50, 12], [42, -10], [31, -31], [17, -35], [6, -20], [-4, 4], [-16, 15]],
-  [[35, 38], [50, 55], [82, 70], [120, 65], [151, 59], [179, 50], [160, 36], [137, 32], [121, 8], [104, 0], [92, 20], [76, 8], [63, 24], [49, 28]],
-  [[68, 24], [82, 29], [90, 22], [87, 8], [78, 7]],
-  [[112, -11], [130, -10], [153, -27], [147, -39], [127, -35], [114, -22]],
-  [[-52, 60], [-43, 82], [-23, 80], [-19, 64], [-34, 59]],
-];
 const STYLE_PRESETS = [
   { id: "heritage", label: "Heritage" },
   { id: "midnight", label: "Midnight" },
@@ -139,18 +136,41 @@ function formatLocation(location) {
 
 function projectMapPoint(latitude, longitude) {
   const longitudeDegrees = Math.max(-180, Math.min(180, Number(longitude)));
-  const latitudeDegrees = Math.max(-85, Math.min(85, Number(latitude)));
+  const latitudeDegrees = Math.max(-MAP_LATITUDE_LIMIT, Math.min(MAP_LATITUDE_LIMIT, Number(latitude)));
   return {
     x: ((longitudeDegrees + 180) / 360) * MAP_WIDTH,
-    y: ((85 - latitudeDegrees) / 170) * MAP_HEIGHT,
+    y: (mercatorLatitudeFraction(latitudeDegrees) - MAP_MERCATOR_TOP) * MAP_WIDTH,
   };
 }
 
-function mapPolygonPath(polygon) {
-  return polygon.map(([longitude, latitude], index) => {
-    const point = projectMapPoint(latitude, longitude);
-    return `${index ? "L" : "M"} ${point.x} ${point.y}`;
-  }).join(" ") + " Z";
+function visibleMapTiles(view, viewportWidth, viewportHeight) {
+  const zoom = Math.max(0, Math.min(19, 2 + Math.floor(Math.log2(Math.max(view.scale, MIN_ZOOM)))));
+  const tileCount = 2 ** zoom;
+  const tileSize = MAP_WIDTH / tileCount;
+  const topOffset = MAP_MERCATOR_TOP * MAP_WIDTH;
+  const left = Math.max(0, -view.x / view.scale);
+  const right = Math.min(MAP_WIDTH, (viewportWidth - view.x) / view.scale);
+  const top = Math.max(0, -view.y / view.scale);
+  const bottom = Math.min(MAP_HEIGHT, (viewportHeight - view.y) / view.scale);
+  if (right <= left || bottom <= top) return [];
+
+  const firstColumn = Math.max(0, Math.floor(left / tileSize));
+  const lastColumn = Math.min(tileCount - 1, Math.floor((right - 1e-6) / tileSize));
+  const firstRow = Math.max(0, Math.floor((top + topOffset) / tileSize));
+  const lastRow = Math.min(tileCount - 1, Math.floor((bottom + topOffset - 1e-6) / tileSize));
+  const tiles = [];
+  for (let x = firstColumn; x <= lastColumn; x += 1) {
+    for (let y = firstRow; y <= lastRow; y += 1) {
+      tiles.push({
+        key: `${zoom}-${x}-${y}`,
+        x: x * tileSize,
+        y: y * tileSize - topOffset,
+        size: tileSize,
+        url: `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`,
+      });
+    }
+  }
+  return tiles;
 }
 
 function birthOrder(a, b) {
@@ -1108,30 +1128,57 @@ function TimelineChart({ chart, selectedYear, onOpenEvent }) {
   );
 }
 
-function MapChart({ clusters, scale, onSelectCluster }) {
-  const mappedEventCount = clusters.reduce((count, cluster) => count + cluster.events.length, 0);
-  const longitudes = Array.from({ length: 11 }, (_, index) => -150 + index * 30);
-  const latitudes = [-60, -30, 0, 30, 60];
+function MapChart({ clusters, scale, view, viewportWidth, viewportHeight, onSelectCluster }) {
+  const [failedTileUrls, setFailedTileUrls] = useState(() => new Set());
+  const tiles = visibleMapTiles(view, viewportWidth, viewportHeight);
+  const failedVisibleTiles = tiles.some((tile) => failedTileUrls.has(tile.url));
+  const mapScale = Math.max(scale, MIN_ZOOM);
 
   return (
     <>
-      <rect className="ancestor-map-water" width={MAP_WIDTH} height={MAP_HEIGHT} rx="16" />
-      {longitudes.map((longitude) => {
-        const top = projectMapPoint(85, longitude);
-        const bottom = projectMapPoint(-85, longitude);
-        return <line key={`map-longitude-${longitude}`} className="ancestor-map-graticule" x1={top.x} x2={bottom.x} y1={top.y} y2={bottom.y} />;
-      })}
-      {latitudes.map((latitude) => {
-        const left = projectMapPoint(latitude, -180);
-        const right = projectMapPoint(latitude, 180);
-        return <line key={`map-latitude-${latitude}`} className="ancestor-map-graticule" x1={left.x} x2={right.x} y1={left.y} y2={right.y} />;
-      })}
-      {MAP_LAND_POLYGONS.map((polygon, index) => (
-        <path key={`map-land-${index}`} className="ancestor-map-land" d={mapPolygonPath(polygon)} />
-      ))}
-      <text className="ancestor-map-label" x="30" y="34">
-        {mappedEventCount} mapped events
-      </text>
+      <rect className="ancestor-map-background" width={MAP_WIDTH} height={MAP_HEIGHT} />
+      <defs>
+        <clipPath id="ancestor-map-tile-clip">
+          <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
+        </clipPath>
+      </defs>
+      <g className="ancestor-map-tiles" clipPath="url(#ancestor-map-tile-clip)">
+        {tiles.map((tile) => (
+          <image
+            key={tile.key}
+            href={tile.url}
+            x={tile.x}
+            y={tile.y}
+            width={tile.size}
+            height={tile.size}
+            preserveAspectRatio="none"
+            onError={() => setFailedTileUrls((current) => new Set(current).add(tile.url))}
+            onLoad={() => setFailedTileUrls((current) => {
+              if (!current.has(tile.url)) return current;
+              const next = new Set(current);
+              next.delete(tile.url);
+              return next;
+            })}
+          />
+        ))}
+      </g>
+      {failedVisibleTiles && (
+        <g className="ancestor-map-tile-error" role="status" aria-live="polite">
+          <rect
+            x={MAP_WIDTH / 2 - 210 / mapScale}
+            y={MAP_HEIGHT / 2 - 34 / mapScale}
+            width={420 / mapScale}
+            height={68 / mapScale}
+            rx="8"
+          />
+          <text x={MAP_WIDTH / 2} y={MAP_HEIGHT / 2 - 3 / mapScale} style={{ fontSize: 13 / mapScale }}>
+            OpenStreetMap tiles could not load
+          </text>
+          <text x={MAP_WIDTH / 2} y={MAP_HEIGHT / 2 + 17 / mapScale} style={{ fontSize: 11 / mapScale }}>
+            Check your internet connection
+          </text>
+        </g>
+      )}
       {clusters.map((cluster) => {
         const count = cluster.events.length;
         const mapScale = Math.max(scale, MIN_ZOOM);
@@ -2152,7 +2199,14 @@ export default function AncestorWeb() {
                     onOpenEvent={openTimelineEvent}
                   />
                 ) : viewMode === "map" ? (
-                  <MapChart clusters={map.clusters} scale={view.scale} onSelectCluster={openMapCluster} />
+                  <MapChart
+                    clusters={map.clusters}
+                    scale={view.scale}
+                    view={view}
+                    viewportWidth={containerRef.current?.clientWidth || 0}
+                    viewportHeight={containerRef.current?.clientHeight || 0}
+                    onSelectCluster={openMapCluster}
+                  />
                 ) : (
                   <>
                     <FanChart chart={fan} scale={view.scale} onOpen={openPersonDetails} />
@@ -2170,6 +2224,13 @@ export default function AncestorWeb() {
                 view={view}
                 width={containerRef.current?.clientWidth || 0}
               />
+            )}
+            {viewMode === "map" && (
+              <div className="ancestor-map-attribution">
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                  © OpenStreetMap contributors
+                </a>
+              </div>
             )}
             <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
