@@ -209,6 +209,10 @@ button, input { font: inherit; }
 .ancestor-node { cursor: pointer; outline: none; }
 .ancestor-node__card { fill: var(--node); stroke: var(--node-border); stroke-width: 1; filter: drop-shadow(0 3px 4px rgba(50, 45, 35, .07)); transition: stroke .15s, filter .15s; }
 .ancestor-node:hover .ancestor-node__card, .ancestor-node:focus-visible .ancestor-node__card { stroke: var(--brass); stroke-width: 1.7; filter: drop-shadow(0 4px 8px rgba(50, 45, 35, .15)); }
+.ancestor-boundary-arrow { cursor: pointer; outline: none; }
+.ancestor-boundary-arrow__background { fill: var(--card); stroke: var(--brass); stroke-width: 1.4; transition: fill .15s, stroke-width .15s; }
+.ancestor-boundary-arrow__icon { fill: none; stroke: var(--brass); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ancestor-boundary-arrow:hover .ancestor-boundary-arrow__background, .ancestor-boundary-arrow:focus-visible .ancestor-boundary-arrow__background { fill: var(--node-root); stroke-width: 2; }
 .ancestor-node--root .ancestor-node__card { fill: var(--node-root); stroke: var(--brass); stroke-width: 1.6; }
 .ancestor-node__dot { fill: var(--burgundy); }
 .ancestor-node--root .ancestor-node__dot { fill: var(--brass); }

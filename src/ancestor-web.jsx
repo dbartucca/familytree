@@ -135,6 +135,10 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
       kind: depth === 0 ? "root" : "ancestor",
       path,
       side,
+      hasMoreAncestors: depth > 0 && depth === aboveGenerations
+        && [person.father_id, person.mother_id].some((parentId) => (
+          parentId && !pathIds.has(parentId) && peopleById.has(parentId)
+        )),
       x: offset * COLUMN_GAP,
       y: 76 + (aboveGenerations - depth) * ROW_GAP,
     };
@@ -192,6 +196,10 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
       kind: depth === 0 ? "root" : "ancestor",
       path,
       side,
+      hasMoreAncestors: depth > 0 && depth === aboveGenerations
+        && [person.father_id, person.mother_id].some((parentId) => (
+          parentId && !pathIds.has(parentId) && peopleById.has(parentId)
+        )),
       x: offset * COLUMN_GAP,
       y: 76 + (aboveGenerations - depth) * ROW_GAP,
     };
@@ -320,6 +328,8 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
       kind: "descendant",
       path,
       side: null,
+      hasMoreDescendants: depth === belowGenerations
+        && (childrenByParent.get(person.id) || []).some((child) => !pathIds.has(child.id)),
       x: offset * COLUMN_GAP,
       y: 76 + (aboveGenerations + depth) * ROW_GAP,
     };
@@ -623,6 +633,39 @@ function PersonCard({ node, isRoot, onOpen }) {
       <text className="ancestor-node__detail" x={NODE_WIDTH - 14} y="19" textAnchor="end">
         {isRoot ? "FOCUS" : node.side?.toUpperCase()}
       </text>
+    </g>
+  );
+}
+
+function BoundaryArrow({ node, direction, onCenter }) {
+  const isUp = direction === "up";
+  const personName = fullName(node.person);
+  const y = node.y + (isUp ? -1 : 1) * (NODE_HEIGHT / 2 + 18);
+
+  return (
+    <g
+      className="ancestor-boundary-arrow"
+      transform={`translate(${node.x} ${y})`}
+      role="button"
+      tabIndex={0}
+      aria-label={`Center chart on ${personName} to see ${isUp ? "earlier ancestors" : "more descendants"}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onCenter(node.person.id);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          onCenter(node.person.id);
+        }
+      }}
+    >
+      <circle className="ancestor-boundary-arrow__background" r="11" />
+      <path
+        className="ancestor-boundary-arrow__icon"
+        d={isUp ? "M 0 5 V -5 M -4 -1 L 0 -5 L 4 -1" : "M 0 -5 V 5 M -4 1 L 0 5 L 4 1"}
+      />
     </g>
   );
 }
@@ -1009,6 +1052,7 @@ export default function AncestorWeb() {
 
   function onPointerDown(event) {
     if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest(".ancestor-zoom, .ancestor-person-panel")) return;
+    if (event.target.closest(".ancestor-boundary-arrow")) return;
     const pointers = pointersRef.current;
     if (pointers.size >= 2) return;
     const onPerson = event.target.closest(".ancestor-node, .ancestor-fan-sector");
@@ -1335,6 +1379,22 @@ export default function AncestorWeb() {
                         node={node}
                         isRoot={node.kind === "root"}
                         onOpen={openPersonDetails}
+                      />
+                    ))}
+                    {web.rows.flat().filter((node) => node.hasMoreAncestors).map((node) => (
+                      <BoundaryArrow
+                        key={`${node.key}.more-ancestors`}
+                        node={node}
+                        direction="up"
+                        onCenter={centerPerson}
+                      />
+                    ))}
+                    {web.rows.flat().filter((node) => node.hasMoreDescendants).map((node) => (
+                      <BoundaryArrow
+                        key={`${node.key}.more-descendants`}
+                        node={node}
+                        direction="down"
+                        onCenter={centerPerson}
                       />
                     ))}
                   </>
