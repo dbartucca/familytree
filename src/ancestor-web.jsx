@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, ChevronDown, Minus, Plus, Search, Sparkles
 import "./ancestor-web.css";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
+const PHOTOS_BASE = `${import.meta.env.BASE_URL}photos/`;
 const NODE_WIDTH = 154;
 const NODE_HEIGHT = 84;
 const COLUMN_GAP = 174;
@@ -214,7 +215,7 @@ function PersonCard({ node, isRoot, onChoose }) {
     : { personId: person.id, extension: "jpg", available: true };
   const hasPhoto = photo.available;
   const photoId = `ancestor-photo-${String(node.key).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-  const photoUrl = `${DATA_BASE}photos/${encodeURIComponent(String(person.id))}.${photo.extension}`;
+  const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photo.extension}`;
   const nameX = hasPhoto ? 62 : 14;
   const nameLimit = hasPhoto ? 13 : 21;
   const displayName = label.length > nameLimit
