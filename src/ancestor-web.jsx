@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronDown, Minus, Plus, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Plus, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -13,7 +13,22 @@ const FAN_CENTER_RADIUS = 64;
 const FAN_RING_WIDTH = 34;
 const FAN_RING_GAP = 3;
 const MIN_ZOOM = 0.06;
-const MAX_ZOOM = 12;
+const MAX_ZOOM = 100;
+const GENERATION_OPTIONS = [0, 3, 5, 7, 10];
+const TIMELINE_YEAR_WIDTH = 18;
+const TIMELINE_EVENT_CARD_HEIGHT = 58;
+const TIMELINE_LANE_GAP = 82;
+const TIMELINE_INITIAL_SCALE = 1.3;
+const MAP_WIDTH = 1200;
+const MAP_LATITUDE_LIMIT = 70;
+function mercatorLatitudeFraction(latitude) {
+  const radians = (latitude * Math.PI) / 180;
+  return (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2;
+}
+const MAP_MERCATOR_TOP = mercatorLatitudeFraction(MAP_LATITUDE_LIMIT);
+const MAP_MERCATOR_BOTTOM = mercatorLatitudeFraction(-MAP_LATITUDE_LIMIT);
+const MAP_HEIGHT = MAP_WIDTH * (MAP_MERCATOR_BOTTOM - MAP_MERCATOR_TOP);
+const MAP_LAYOUT = { width: MAP_WIDTH, height: MAP_HEIGHT };
 const STYLE_PRESETS = [
   { id: "heritage", label: "Heritage" },
   { id: "midnight", label: "Midnight" },
@@ -68,6 +83,96 @@ function fullName(person) {
     .join(" ");
 }
 
+function timelineName(person) {
+  const first = cleanName(person.first_name);
+  const middle = cleanName(person.middle_name);
+  const last = cleanName(person.last_name || person.married_name);
+  const suffix = cleanName(person.suffix);
+  return [first, middle ? `${middle.charAt(0)}.` : "", last, suffix].filter(Boolean).join(" ");
+}
+
+function getTimelineDate(yearValue, monthValue, dayValue) {
+  const year = Number(yearValue);
+  if (!Number.isInteger(year) || year <= 0) return null;
+  const monthNumber = Number(monthValue);
+  const dayNumber = Number(dayValue);
+  const month = Number.isInteger(monthNumber) && monthNumber >= 1 && monthNumber <= 12 ? monthNumber : null;
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const day = month && Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= daysInMonth[month - 1]
+    ? dayNumber
+    : null;
+  return { year, month, day };
+}
+
+function timelineDatePosition(date) {
+  if (!date.month) return date.year + 0.5;
+  const monthStarts = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+  const leapYear = date.year % 4 === 0 && (date.year % 100 !== 0 || date.year % 400 === 0);
+  const monthDays = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const monthCenterDay = Math.ceil((monthDays[date.month - 1] + 1) / 2);
+  const dayOfYear = monthStarts[date.month - 1] + (date.day || monthCenterDay) - 1 + (leapYear && date.month > 2 ? 1 : 0);
+  return date.year + dayOfYear / (leapYear ? 366 : 365);
+}
+
+function formatTimelineDate(date) {
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  if (date.month && date.day) return `${monthNames[date.month - 1]} ${date.day}, ${date.year}`;
+  if (date.month) return `${monthNames[date.month - 1]} ${date.year}`;
+  return String(date.year);
+}
+
+function formatLocation(location) {
+  const parts = [
+    location.details,
+    location.village,
+    location.town,
+    location.county,
+    location.state,
+    location.country,
+  ].map((part) => (part || "").trim()).filter(Boolean);
+  return [...new Set(parts)].join(", ") || (location.alternative || "").trim();
+}
+
+function projectMapPoint(latitude, longitude) {
+  const longitudeDegrees = Math.max(-180, Math.min(180, Number(longitude)));
+  const latitudeDegrees = Math.max(-MAP_LATITUDE_LIMIT, Math.min(MAP_LATITUDE_LIMIT, Number(latitude)));
+  return {
+    x: ((longitudeDegrees + 180) / 360) * MAP_WIDTH,
+    y: (mercatorLatitudeFraction(latitudeDegrees) - MAP_MERCATOR_TOP) * MAP_WIDTH,
+  };
+}
+
+function visibleMapTiles(view, viewportWidth, viewportHeight) {
+  const zoom = Math.max(0, Math.min(19, 2 + Math.floor(Math.log2(Math.max(view.scale, MIN_ZOOM)))));
+  const tileCount = 2 ** zoom;
+  const tileSize = MAP_WIDTH / tileCount;
+  const topOffset = MAP_MERCATOR_TOP * MAP_WIDTH;
+  const left = Math.max(0, -view.x / view.scale);
+  const right = Math.min(MAP_WIDTH, (viewportWidth - view.x) / view.scale);
+  const top = Math.max(0, -view.y / view.scale);
+  const bottom = Math.min(MAP_HEIGHT, (viewportHeight - view.y) / view.scale);
+  if (right <= left || bottom <= top) return [];
+
+  const firstColumn = Math.max(0, Math.floor(left / tileSize));
+  const lastColumn = Math.min(tileCount - 1, Math.floor((right - 1e-6) / tileSize));
+  const firstRow = Math.max(0, Math.floor((top + topOffset) / tileSize));
+  const lastRow = Math.min(tileCount - 1, Math.floor((bottom + topOffset - 1e-6) / tileSize));
+  const tiles = [];
+  for (let x = firstColumn; x <= lastColumn; x += 1) {
+    for (let y = firstRow; y <= lastRow; y += 1) {
+      tiles.push({
+        key: `${zoom}-${x}-${y}`,
+        x: x * tileSize,
+        y: y * tileSize - topOffset,
+        size: tileSize,
+        url: `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`,
+      });
+    }
+  }
+  return tiles;
+}
+
 function birthOrder(a, b) {
   const yearA = Number(a.birth_year);
   const yearB = Number(b.birth_year);
@@ -112,6 +217,7 @@ function formatPersonDate(person, prefix) {
 function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSiblings) {
   const rows = Array.from({ length: aboveGenerations + belowGenerations + 1 }, () => []);
   const links = [];
+  const families = [];
   const childrenByParent = new Map();
   for (const person of peopleById.values()) {
     const parentIds = new Set([person.father_id, person.mother_id].filter(Boolean));
@@ -133,6 +239,10 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
       kind: depth === 0 ? "root" : "ancestor",
       path,
       side,
+      hasMoreAncestors: depth > 0 && depth === aboveGenerations
+        && [person.father_id, person.mother_id].some((parentId) => (
+          parentId && !pathIds.has(parentId) && peopleById.has(parentId)
+        )),
       x: offset * COLUMN_GAP,
       y: 76 + (aboveGenerations - depth) * ROW_GAP,
     };
@@ -155,9 +265,165 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
     return node;
   }
 
-  const rootNode = addAncestor(root, 0, 0, String(root.id), new Set([root.id]));
+  function getParentBranches(person, depth, pathIds) {
+    if (depth >= aboveGenerations) return [];
+    return [
+      [person.father_id, "father"],
+      [person.mother_id, "mother"],
+    ].flatMap(([parentId, side], index) => {
+      const parent = parentId && !pathIds.has(parentId) ? peopleById.get(parentId) : null;
+      if (!parent) return [];
+      const nextPathIds = new Set(pathIds);
+      nextPathIds.add(parent.id);
+      return [{
+        parent,
+        side,
+        index,
+        pathIds: nextPathIds,
+        width: getAncestorSubtreeWidth(parent, depth + 1, nextPathIds),
+      }];
+    });
+  }
 
-  function addDescendants(person, depth, offset, path, pathIds, parentNode, otherParentNode = null) {
+  function getAncestorSubtreeWidth(person, depth, pathIds) {
+    const parents = getParentBranches(person, depth, pathIds);
+    if (!parents.length) return 1;
+    return parents.reduce((sum, parent) => sum + parent.width, 0) + parents.length - 1;
+  }
+
+  function addCompactAncestor(person, depth, offset, path, pathIds, childNode = null, side = null) {
+    const node = {
+      key: path,
+      person,
+      depth,
+      slot: offset,
+      kind: depth === 0 ? "root" : "ancestor",
+      path,
+      side,
+      hasMoreAncestors: depth > 0 && depth === aboveGenerations
+        && [person.father_id, person.mother_id].some((parentId) => (
+          parentId && !pathIds.has(parentId) && peopleById.has(parentId)
+        )),
+      x: offset * COLUMN_GAP,
+      y: 76 + (aboveGenerations - depth) * ROW_GAP,
+    };
+    rows[aboveGenerations - depth].push(node);
+    maxOffset = Math.max(maxOffset, Math.abs(offset));
+    if (childNode) links.push({ key: `${path}-${childNode.key}`, from: node, to: childNode });
+
+    const parents = getParentBranches(person, depth, pathIds);
+    const totalWidth = parents.reduce((sum, parent) => sum + parent.width, 0)
+      + Math.max(0, parents.length - 1);
+    let cursor = offset - totalWidth / 2;
+    parents.forEach((parent) => {
+      const parentOffset = cursor + parent.width / 2;
+      addCompactAncestor(
+        parent.parent,
+        depth + 1,
+        parentOffset,
+        `${path}.${parent.index}`,
+        parent.pathIds,
+        node,
+        parent.side,
+      );
+      cursor += parent.width + 1;
+    });
+    return node;
+  }
+
+  const rootPathIds = new Set([root.id]);
+  const rootNode = aboveGenerations > 5
+    ? addCompactAncestor(root, 0, 0, String(root.id), rootPathIds)
+    : addAncestor(root, 0, 0, String(root.id), rootPathIds);
+
+  function getChildFamilies(person) {
+    const families = new Map();
+    for (const child of childrenByParent.get(person.id) || []) {
+      const partnerId = child.father_id === person.id ? child.mother_id : child.father_id;
+      const key = partnerId || "";
+      if (!families.has(key)) families.set(key, { partnerId, children: [] });
+      families.get(key).children.push(child);
+    }
+    return [...families.values()]
+      .map((family) => ({ ...family, children: family.children.sort(birthOrder) }))
+      .sort((a, b) => birthOrder(a.children[0], b.children[0]));
+  }
+
+  function getChildOffsets(children) {
+    if (!children.length) return [];
+    const offsets = Array(children.length);
+    const middle = Math.floor(children.length / 2);
+    const childGap = 1;
+
+    if (children.length % 2) {
+      offsets[middle] = 0;
+    } else {
+      const left = middle - 1;
+      const right = middle;
+      const middleDistance = children[left].width / 2 + childGap + children[right].width / 2;
+      offsets[left] = -middleDistance / 2;
+      offsets[right] = middleDistance / 2;
+    }
+
+    const leftStart = middle - (children.length % 2 ? 0 : 1);
+    for (let index = leftStart; index > 0; index -= 1) {
+      offsets[index - 1] = offsets[index]
+        - children[index].width / 2
+        - childGap
+        - children[index - 1].width / 2;
+    }
+    for (let index = middle; index < children.length - 1; index += 1) {
+      offsets[index + 1] = offsets[index]
+        + children[index].width / 2
+        + childGap
+        + children[index + 1].width / 2;
+    }
+
+    return offsets;
+  }
+
+  function getFamilyLayouts(person, depth, pathIds) {
+    if (depth >= belowGenerations) return [];
+    return getChildFamilies(person)
+      .map((family) => {
+        const children = family.children
+          .filter((child) => !pathIds.has(child.id))
+          .map((child) => {
+            const childPathIds = new Set(pathIds);
+            childPathIds.add(child.id);
+            return {
+              person: child,
+              width: getSubtreeWidth(child, depth + 1, childPathIds),
+            };
+          });
+        const offsets = getChildOffsets(children);
+        const leftExtent = Math.max(
+          0,
+          ...children.map((child, index) => child.width / 2 - offsets[index]),
+        );
+        const rightExtent = Math.max(
+          0,
+          ...children.map((child, index) => child.width / 2 + offsets[index]),
+        );
+        return {
+          ...family,
+          children: children.map((child, index) => ({ ...child, offset: offsets[index] })),
+          leftExtent,
+          rightExtent,
+          width: leftExtent + rightExtent,
+        };
+      })
+      .filter((family) => family.children.length > 0);
+  }
+
+  function getSubtreeWidth(person, depth, pathIds) {
+    const childFamilies = getFamilyLayouts(person, depth, pathIds);
+    if (!childFamilies.length) return 1;
+    return childFamilies.reduce((sum, family) => sum + family.width, 0)
+      + Math.max(0, childFamilies.length - 1) * 2;
+  }
+
+  function addDescendants(person, depth, offset, path, pathIds, family) {
     const node = {
       key: path,
       person,
@@ -166,101 +432,77 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
       kind: "descendant",
       path,
       side: null,
+      hasMoreDescendants: depth === belowGenerations
+        && (childrenByParent.get(person.id) || []).some((child) => !pathIds.has(child.id)),
       x: offset * COLUMN_GAP,
       y: 76 + (aboveGenerations + depth) * ROW_GAP,
     };
     rows[aboveGenerations + depth].push(node);
     maxOffset = Math.max(maxOffset, Math.abs(offset));
-    links.push({ key: `${parentNode.key}-${path}`, from: parentNode, to: node });
-    if (otherParentNode) links.push({ key: `${otherParentNode.key}-${path}`, from: otherParentNode, to: node });
-    if (depth === belowGenerations) return;
+    family.children.push(node);
+    addChildren(person, depth, offset, path, pathIds, node);
+  }
 
-    const children = childrenByParent.get(person.id) || [];
-    if (!children.length) return;
+  function addChildren(person, depth, offset, path, pathIds, parentNode) {
+    const childFamilies = getFamilyLayouts(person, depth, pathIds);
+    if (!childFamilies.length) return;
 
-    const otherParentIds = [...new Set(children
-      .map((child) => child.father_id === person.id ? child.mother_id : child.father_id)
-      .filter((id) => id && id !== person.id))];
-    const otherParentNodes = new Map();
-    otherParentIds.forEach((id, index) => {
-      const otherParent = peopleById.get(id);
-      if (!otherParent) return;
-      const partnerOffset = offset + (index % 2 === 0 ? 1 : -1) * (Math.floor(index / 2) + 1);
-      const partnerNode = {
-        key: `${path}.partner.${id}`,
-        person: otherParent,
-        depth: -depth,
-        slot: partnerOffset,
-        kind: "co-parent",
-        path: `${path}.partner.${id}`,
-        side: "co-parent",
-        x: partnerOffset * COLUMN_GAP,
-        y: node.y,
+    const familyGap = 2;
+    const familyWidths = childFamilies.map((family) => family.width);
+    const totalWidth = familyWidths.reduce((sum, width) => sum + width, 0)
+      + familyGap * (childFamilies.length - 1);
+    let cursor = offset - totalWidth / 2;
+
+    childFamilies.forEach((family, familyIndex) => {
+      const familyCenter = childFamilies.length === 1
+        ? offset + (family.partnerId ? 0.5 : 0)
+        : cursor + family.leftExtent;
+      cursor += familyWidths[familyIndex] + familyGap;
+
+      const partner = family.partnerId ? peopleById.get(family.partnerId) : null;
+      let partnerNode = null;
+      if (partner) {
+        const partnerOffset = 2 * familyCenter - offset;
+        partnerNode = {
+          key: `${path}.partner.${partner.id}`,
+          person: partner,
+          depth: -depth,
+          slot: partnerOffset,
+          kind: "co-parent",
+          path: `${path}.partner.${partner.id}`,
+          side: "co-parent",
+          x: partnerOffset * COLUMN_GAP,
+          y: parentNode.y,
+        };
+        rows[aboveGenerations + depth].push(partnerNode);
+        maxOffset = Math.max(maxOffset, Math.abs(partnerOffset));
+      }
+
+      const familyNodes = {
+        key: `${path}.family.${family.partnerId || "unknown"}`,
+        parent: parentNode,
+        partner: partnerNode,
+        children: [],
       };
-      rows[aboveGenerations + depth].push(partnerNode);
-      maxOffset = Math.max(maxOffset, Math.abs(partnerOffset));
-      otherParentNodes.set(id, partnerNode);
-    });
+      families.push(familyNodes);
 
-    const childSpacing = 2;
-    for (const [index, child] of children.entries()) {
-      if (pathIds.has(child.id)) continue;
-      const nextPathIds = new Set(pathIds);
-      nextPathIds.add(child.id);
-      const childOffset = offset + (index - (children.length - 1) / 2) * childSpacing;
-      const otherParentId = child.father_id === person.id ? child.mother_id : child.father_id;
-      addDescendants(
-        child,
-        depth + 1,
-        childOffset,
-        `${path}.${child.id}`,
-        nextPathIds,
-        node,
-        otherParentNodes.get(otherParentId) || null,
-      );
-    }
+      family.children.forEach(({ person: child, offset: childOffset }) => {
+        const nextPathIds = new Set(pathIds);
+        nextPathIds.add(child.id);
+        addDescendants(
+          child,
+          depth + 1,
+          familyCenter + childOffset,
+          `${path}.${child.id}`,
+          nextPathIds,
+          familyNodes,
+        );
+      });
+    });
   }
 
   if (belowGenerations > 0) {
-    const children = childrenByParent.get(root.id) || [];
-    const otherParentIds = [...new Set(children
-      .map((child) => child.father_id === root.id ? child.mother_id : child.father_id)
-      .filter((id) => id && id !== root.id))];
-    const otherParentNodes = new Map();
-    otherParentIds.forEach((id, index) => {
-      const otherParent = peopleById.get(id);
-      if (!otherParent) return;
-      const partnerOffset = index % 2 === 0
-        ? index / 2 + 1
-        : -(Math.floor(index / 2) + 1);
-      const partnerNode = {
-        key: `${rootNode.key}.partner.${id}`,
-        person: otherParent,
-        depth: 0,
-        slot: partnerOffset,
-        kind: "co-parent",
-        path: `${rootNode.key}.partner.${id}`,
-        side: "co-parent",
-        x: partnerOffset * COLUMN_GAP,
-        y: rootNode.y,
-      };
-      rows[aboveGenerations].push(partnerNode);
-      maxOffset = Math.max(maxOffset, Math.abs(partnerOffset));
-      otherParentNodes.set(id, partnerNode);
-    });
-    for (const [index, child] of children.entries()) {
-      const childOffset = (index - (children.length - 1) / 2) * 2;
-      const otherParentId = child.father_id === root.id ? child.mother_id : child.father_id;
-      addDescendants(
-        child,
-        1,
-        childOffset,
-        `${root.id}.child.${child.id}`,
-        new Set([root.id, child.id]),
-        rootNode,
-        otherParentNodes.get(otherParentId) || null,
-      );
-    }
+    addChildren(root, 0, 0, String(root.id), new Set([root.id]), rootNode);
   }
 
   if (showSiblings) {
@@ -299,7 +541,15 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
   const height = 152 + (aboveGenerations + belowGenerations) * ROW_GAP;
   rows.flat().forEach((node) => { node.x += width / 2; });
 
-  return { rows, links, width, height, aboveGenerations, belowGenerations };
+  return {
+    rows,
+    links,
+    families,
+    width,
+    height,
+    aboveGenerations,
+    belowGenerations,
+  };
 }
 
 function buildFan(root, peopleById) {
@@ -366,6 +616,249 @@ function buildFan(root, peopleById) {
   });
 
   return { nodes, maxDepth, knownAncestors: ancestorIds.size, width: size, height: size };
+}
+
+function collectRelativePeople(root, peopleById) {
+  const childrenByParent = new Map();
+  for (const person of peopleById.values()) {
+    for (const parentId of new Set([person.father_id, person.mother_id].filter((id) => peopleById.has(id)))) {
+      if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
+      childrenByParent.get(parentId).push(person.id);
+    }
+  }
+
+  function collectRelatives(getNextIds, direction) {
+    const generations = new Map([[root.id, 0]]);
+    const queue = [root.id];
+    for (let index = 0; index < queue.length; index += 1) {
+      const personId = queue[index];
+      const person = peopleById.get(personId);
+      for (const nextId of getNextIds(person)) {
+        if (!peopleById.has(nextId) || generations.has(nextId)) continue;
+        generations.set(nextId, generations.get(personId) + direction);
+        queue.push(nextId);
+      }
+    }
+    return generations;
+  }
+
+  const peopleByGeneration = new Map([[root.id, { person: root, generation: 0 }]]);
+  const ancestors = collectRelatives((person) => [person.father_id, person.mother_id].filter(Boolean), -1);
+  const descendants = collectRelatives((person) => childrenByParent.get(person.id) || [], 1);
+  ancestors.forEach((generation, id) => {
+    if (id !== root.id) peopleByGeneration.set(id, { person: peopleById.get(id), generation });
+  });
+  descendants.forEach((generation, id) => {
+    if (id !== root.id && !peopleByGeneration.has(id)) {
+      peopleByGeneration.set(id, { person: peopleById.get(id), generation });
+    }
+  });
+  return peopleByGeneration;
+}
+
+function buildTimeline(root, peopleById, marriages) {
+  const peopleByGeneration = collectRelativePeople(root, peopleById);
+  const includedPeople = new Set(peopleByGeneration.keys());
+  const events = [];
+  function addPersonalEvent(person, type, date) {
+    if (!date) return;
+    const name = timelineName(person);
+    events.push({
+      key: `${type}-${person.id}`,
+      type,
+      date,
+      position: timelineDatePosition(date),
+      title: type === "birth" ? `${name} was born` : `${name} died`,
+      person,
+      participants: [person],
+      locationId: person[`${type}_location_id`],
+      people: [person.id],
+      focusEvent: person.id === root.id,
+    });
+  }
+
+  peopleByGeneration.forEach(({ person }) => {
+    addPersonalEvent(person, "birth", getTimelineDate(person.birth_year, person.birth_month, person.birth_day));
+    addPersonalEvent(person, "death", getTimelineDate(person.death_year, person.death_month, person.death_day));
+  });
+
+  marriages.forEach((marriage, index) => {
+    const date = getTimelineDate(marriage.year, marriage.month, marriage.day);
+    const partnerIds = [...new Set([marriage.wife, marriage.husband].filter(Boolean))];
+    const relativeIds = partnerIds.filter((id) => includedPeople.has(id));
+    if (!date || !relativeIds.length) return;
+    const names = partnerIds.map((id) => peopleById.get(id)).filter(Boolean).map(timelineName);
+    const couple = names.length > 1 ? names.join(" and ") : `${names[0] || "A relative"} and their partner`;
+    events.push({
+      key: `marriage-${index}-${partnerIds.join("-")}`,
+      type: "marriage",
+      date,
+      position: timelineDatePosition(date),
+      title: `${couple} got married`,
+      person: peopleById.get(relativeIds[0]),
+      participants: partnerIds.map((id) => peopleById.get(id)).filter(Boolean),
+      locationId: marriage.location_id,
+      people: relativeIds,
+      focusEvent: relativeIds.includes(root.id),
+    });
+  });
+
+  const rootBirth = getTimelineDate(root.birth_year, root.birth_month, root.birth_day);
+  const rootDeath = getTimelineDate(root.death_year, root.death_month, root.death_day);
+  const rootEvents = events.filter((event) => event.people.includes(root.id));
+  const focusPosition = rootBirth && rootDeath
+    ? (timelineDatePosition(rootBirth) + timelineDatePosition(rootDeath)) / 2
+    : rootBirth
+      ? timelineDatePosition(rootBirth)
+      : rootDeath
+        ? timelineDatePosition(rootDeath)
+        : rootEvents[0]?.position || new Date().getFullYear() + 0.5;
+  const focusYear = Math.floor(focusPosition);
+  const eventYears = events.map((event) => event.date.year);
+  const presentYear = new Date().getFullYear();
+  const minYear = eventYears.length ? Math.min(...eventYears, focusYear) : focusYear - 50;
+  const maxYear = Math.max(presentYear, ...eventYears, focusYear);
+
+  events.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
+  const laneEnds = [];
+  events.forEach((event) => {
+    event.cardWidth = Math.min(440, Math.max(190, event.title.length * 5.8 + 72));
+    const left = event.position * TIMELINE_YEAR_WIDTH - event.cardWidth / 2 - 14;
+    let lane = laneEnds.findIndex((end) => left >= end);
+    if (lane < 0) lane = laneEnds.length;
+    laneEnds[lane] = event.position * TIMELINE_YEAR_WIDTH + event.cardWidth / 2 + 14;
+    event.lane = lane;
+  });
+
+  const upperLaneCount = Math.ceil(laneEnds.length / 2);
+  const lowerLaneCount = Math.floor(laneEnds.length / 2);
+  const axisY = 58 + upperLaneCount * TIMELINE_LANE_GAP + TIMELINE_EVENT_CARD_HEIGHT / 2 + 20;
+  const height = axisY + lowerLaneCount * TIMELINE_LANE_GAP + TIMELINE_EVENT_CARD_HEIGHT / 2 + 28;
+  events.forEach((event) => {
+    const laneDistance = Math.floor(event.lane / 2) + 1;
+    event.side = event.lane % 2 === 0 ? "above" : "below";
+    event.x = event.position * TIMELINE_YEAR_WIDTH;
+    event.y = axisY + (event.side === "above" ? -1 : 1) * laneDistance * TIMELINE_LANE_GAP;
+  });
+
+  return {
+    events,
+    axisY,
+    width: (maxYear - minYear + 30) * TIMELINE_YEAR_WIDTH,
+    height,
+    minYear,
+    maxYear,
+    focusYear,
+    focusX: focusPosition * TIMELINE_YEAR_WIDTH,
+    focusY: axisY,
+    peopleCount: peopleByGeneration.size,
+  };
+}
+
+function buildMapEvents(root, peopleById, marriages) {
+  const peopleByGeneration = collectRelativePeople(root, peopleById);
+  const includedPeople = new Set(peopleByGeneration.keys());
+  const events = [];
+
+  function addPersonalEvent(person, type) {
+    const date = getTimelineDate(person[`${type}_year`], person[`${type}_month`], person[`${type}_day`]);
+    const locationId = String(person[`${type}_location_id`] || "").trim();
+    if (!date && !locationId) return;
+    const name = timelineName(person);
+    events.push({
+      key: `${type}-${person.id}`,
+      type,
+      date,
+      title: type === "birth" ? `${name} was born` : `${name} died`,
+      person,
+      participants: [person],
+      locationId,
+    });
+  }
+
+  peopleByGeneration.forEach(({ person }) => {
+    addPersonalEvent(person, "birth");
+    addPersonalEvent(person, "death");
+  });
+
+  marriages.forEach((marriage, index) => {
+    const partnerIds = [...new Set([marriage.wife, marriage.husband].filter(Boolean))];
+    const relativeIds = partnerIds.filter((id) => includedPeople.has(id));
+    const locationId = String(marriage.location_id || "").trim();
+    const date = getTimelineDate(marriage.year, marriage.month, marriage.day);
+    if ((!date && !locationId) || !relativeIds.length) return;
+    const participants = partnerIds.map((id) => peopleById.get(id)).filter(Boolean);
+    const names = participants.map(timelineName);
+    const couple = names.length > 1 ? names.join(" and ") : `${names[0] || "A relative"} and their partner`;
+    events.push({
+      key: `marriage-${index}-${partnerIds.join("-")}`,
+      type: "marriage",
+      date,
+      title: `${couple} got married`,
+      person: peopleById.get(relativeIds[0]),
+      participants,
+      locationId,
+    });
+  });
+
+  return events.sort((a, b) => (a.date?.year || Infinity) - (b.date?.year || Infinity) || a.title.localeCompare(b.title));
+}
+
+function buildMapClusters(events, locationsById, scale) {
+  const placesById = new Map();
+  let unmappedEventCount = 0;
+  events.forEach((event) => {
+    const location = locationsById.get(event.locationId);
+    const latitudeValue = String(location?.latitude || "").trim();
+    const longitudeValue = String(location?.longitude || "").trim();
+    const latitude = Number(latitudeValue);
+    const longitude = Number(longitudeValue);
+    if (!latitudeValue || !longitudeValue || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      unmappedEventCount += 1;
+      return;
+    }
+    if (!placesById.has(event.locationId)) {
+      placesById.set(event.locationId, {
+        location,
+        ...projectMapPoint(latitude, longitude),
+        events: [],
+      });
+    }
+    placesById.get(event.locationId).events.push(event);
+  });
+
+  const places = [...placesById.values()].sort((a, b) => a.x - b.x || a.y - b.y);
+  const clusters = places.map((place) => ({
+    x: place.x,
+    y: place.y,
+    places: [place],
+    events: [...place.events],
+  }));
+  const clusterDistance = 48 / Math.max(scale, MIN_ZOOM);
+  let merged = true;
+  while (merged) {
+    merged = false;
+    for (let first = 0; first < clusters.length && !merged; first += 1) {
+      for (let second = first + 1; second < clusters.length; second += 1) {
+        const left = clusters[first];
+        const right = clusters[second];
+        if (Math.hypot(left.x - right.x, left.y - right.y) >= clusterDistance) continue;
+        const placeCount = left.places.length + right.places.length;
+        left.x = (left.x * left.places.length + right.x * right.places.length) / placeCount;
+        left.y = (left.y * left.places.length + right.y * right.places.length) / placeCount;
+        left.places.push(...right.places);
+        left.events.push(...right.events);
+        clusters.splice(second, 1);
+        merged = true;
+        break;
+      }
+    }
+  }
+  clusters.forEach((cluster, index) => {
+    cluster.key = `map-cluster-${index}`;
+    cluster.events.sort((a, b) => (a.date?.year || Infinity) - (b.date?.year || Infinity) || a.title.localeCompare(b.title));
+  });
+  return { clusters, mappedPlaceCount: places.length, mappedEventCount: events.length - unmappedEventCount, unmappedEventCount };
 }
 
 function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
@@ -491,6 +984,342 @@ function PersonCard({ node, isRoot, onOpen }) {
   );
 }
 
+function BoundaryArrow({ node, direction, onCenter }) {
+  const isUp = direction === "up";
+  const personName = fullName(node.person);
+  const y = node.y + (isUp ? -1 : 1) * (NODE_HEIGHT / 2 + 18);
+
+  return (
+    <g
+      className="ancestor-boundary-arrow"
+      transform={`translate(${node.x} ${y})`}
+      role="button"
+      tabIndex={0}
+      aria-label={`Center chart on ${personName} to see ${isUp ? "earlier ancestors" : "more descendants"}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onCenter(node.person.id);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          onCenter(node.person.id);
+        }
+      }}
+    >
+      <circle className="ancestor-boundary-arrow__background" r="11" />
+      <path
+        className="ancestor-boundary-arrow__icon"
+        d={isUp ? "M 0 5 V -5 M -4 -1 L 0 -5 L 4 -1" : "M 0 -5 V 5 M -4 1 L 0 5 L 4 1"}
+      />
+    </g>
+  );
+}
+
+function WeddingRingsIcon({ className, x, y }) {
+  return (
+    <svg className={className} x={x} y={y} width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="9" cy="13" r="6" />
+      <circle cx="15" cy="13" r="6" />
+    </svg>
+  );
+}
+
+function TimelineChart({ chart, selectedYear, onOpenEvent }) {
+  const firstGridYear = Math.ceil(chart.minYear / 10) * 10;
+  const yearLines = [];
+  for (let year = firstGridYear; year <= chart.maxYear; year += 10) {
+    yearLines.push(year);
+  }
+  const startX = (chart.minYear - 10) * TIMELINE_YEAR_WIDTH;
+  const endX = (chart.maxYear + 10) * TIMELINE_YEAR_WIDTH;
+
+  return (
+    <>
+      {yearLines.map((year) => (
+        <line
+          key={`timeline-grid-${year}`}
+          className={`ancestor-timeline-grid${year % 50 === 0 ? " ancestor-timeline-grid--major" : ""}`}
+          x1={year * TIMELINE_YEAR_WIDTH}
+          x2={year * TIMELINE_YEAR_WIDTH}
+          y1="0"
+          y2={chart.height}
+        />
+      ))}
+      <line
+        className="ancestor-timeline-cursor"
+        x1={(selectedYear + 0.5) * TIMELINE_YEAR_WIDTH}
+        x2={(selectedYear + 0.5) * TIMELINE_YEAR_WIDTH}
+        y1="0"
+        y2={chart.height}
+      />
+      <line className="ancestor-timeline-axis-line" x1={startX} x2={endX} y1={chart.axisY} y2={chart.axisY} />
+      {chart.events.map((event) => (
+        <g key={`timeline-connector-${event.key}`}>
+          <line
+            className="ancestor-timeline-event-connector"
+            x1={event.x}
+            x2={event.x}
+            y1={chart.axisY}
+            y2={event.y + (event.side === "above" ? 1 : -1) * (TIMELINE_EVENT_CARD_HEIGHT / 2)}
+          />
+          <circle
+            className={`ancestor-timeline-axis-marker ancestor-timeline-axis-marker--${event.type}`}
+            cx={event.x}
+            cy={chart.axisY}
+            r="5"
+          />
+        </g>
+      ))}
+      {chart.events.map((event) => {
+        const iconX = -event.cardWidth / 2 + 25;
+        const textX = -event.cardWidth / 2 + 48;
+        const titleLength = Math.min(event.title.length * 5.2, event.cardWidth - 58);
+        const eventDate = formatTimelineDate(event.date);
+        return (
+          <g
+            key={event.key}
+            className={`ancestor-timeline-event ancestor-timeline-event--${event.type}${event.focusEvent ? " ancestor-timeline-event--focus" : ""}`}
+            transform={`translate(${event.x} ${event.y})`}
+            role="button"
+            tabIndex={0}
+            aria-label={`${eventDate}: ${event.title}`}
+            onClick={() => onOpenEvent(event)}
+            onKeyDown={(keyboardEvent) => {
+              if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
+                keyboardEvent.preventDefault();
+                onOpenEvent(event);
+              }
+            }}
+          >
+            <rect
+              className="ancestor-timeline-event__card"
+              x={-event.cardWidth / 2}
+              y={-TIMELINE_EVENT_CARD_HEIGHT / 2}
+              width={event.cardWidth}
+              height={TIMELINE_EVENT_CARD_HEIGHT}
+              rx="8"
+            />
+            {event.type === "birth" && <Baby className="ancestor-timeline-event__icon" x={iconX - 10} y="-10" size={20} aria-hidden="true" />}
+            {event.type === "death" && <Cross className="ancestor-timeline-event__icon" x={iconX - 10} y="-10" size={20} aria-hidden="true" />}
+            {event.type === "marriage" && (
+              <WeddingRingsIcon
+                className="ancestor-timeline-event__icon ancestor-timeline-event__icon--rings"
+                x={iconX - 12}
+                y="-12"
+              />
+            )}
+            <text
+              className="ancestor-timeline-event__title"
+              x={textX}
+              y="-3"
+              textLength={titleLength}
+              lengthAdjust="spacingAndGlyphs"
+            >
+              {event.title}
+            </text>
+            <text className="ancestor-timeline-event__date" x={textX} y="14">{eventDate}</text>
+            <title>{`${eventDate} · ${event.title}`}</title>
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+function MapChart({ clusters, scale, view, viewportWidth, viewportHeight, onSelectCluster }) {
+  const [failedTileUrls, setFailedTileUrls] = useState(() => new Set());
+  const tiles = visibleMapTiles(view, viewportWidth, viewportHeight);
+  const failedVisibleTiles = tiles.some((tile) => failedTileUrls.has(tile.url));
+  const mapScale = Math.max(scale, MIN_ZOOM);
+
+  return (
+    <>
+      <rect className="ancestor-map-background" width={MAP_WIDTH} height={MAP_HEIGHT} />
+      <defs>
+        <clipPath id="ancestor-map-tile-clip">
+          <rect width={MAP_WIDTH} height={MAP_HEIGHT} />
+        </clipPath>
+      </defs>
+      <g className="ancestor-map-tiles" clipPath="url(#ancestor-map-tile-clip)">
+        {tiles.map((tile) => (
+          <image
+            key={tile.key}
+            href={tile.url}
+            x={tile.x}
+            y={tile.y}
+            width={tile.size}
+            height={tile.size}
+            preserveAspectRatio="none"
+            onError={() => setFailedTileUrls((current) => new Set(current).add(tile.url))}
+            onLoad={() => setFailedTileUrls((current) => {
+              if (!current.has(tile.url)) return current;
+              const next = new Set(current);
+              next.delete(tile.url);
+              return next;
+            })}
+          />
+        ))}
+      </g>
+      {failedVisibleTiles && (
+        <g className="ancestor-map-tile-error" role="status" aria-live="polite">
+          <rect
+            x={MAP_WIDTH / 2 - 210 / mapScale}
+            y={MAP_HEIGHT / 2 - 34 / mapScale}
+            width={420 / mapScale}
+            height={68 / mapScale}
+            rx="8"
+          />
+          <text x={MAP_WIDTH / 2} y={MAP_HEIGHT / 2 - 3 / mapScale} style={{ fontSize: 13 / mapScale }}>
+            OpenStreetMap tiles could not load
+          </text>
+          <text x={MAP_WIDTH / 2} y={MAP_HEIGHT / 2 + 17 / mapScale} style={{ fontSize: 11 / mapScale }}>
+            Check your internet connection
+          </text>
+        </g>
+      )}
+      {clusters.map((cluster) => {
+        const count = cluster.events.length;
+        const mapScale = Math.max(scale, MIN_ZOOM);
+        const zoomFactor = Math.sqrt(mapScale);
+        const radius = Math.max(3, Math.min(16, 8 + Math.log2(count) * 1.5) / zoomFactor) / mapScale;
+        const haloPadding = Math.max(1.25, 4 / zoomFactor) / mapScale;
+        const fontSize = Math.max(4.5, 10 / zoomFactor) / mapScale;
+        const locationLabel = cluster.places.length === 1
+          ? formatLocation(cluster.places[0].location)
+          : `${cluster.places.length} nearby places`;
+        return (
+          <g
+            key={cluster.key}
+            className="ancestor-map-cluster"
+            transform={`translate(${cluster.x} ${cluster.y})`}
+            role="button"
+            tabIndex={0}
+            aria-label={`${count} ${count === 1 ? "event" : "events"} at ${locationLabel}`}
+            onClick={() => onSelectCluster(cluster)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onSelectCluster(cluster);
+              }
+            }}
+          >
+            <circle className="ancestor-map-cluster__halo" r={radius + haloPadding} />
+            <circle className="ancestor-map-cluster__marker" r={radius} />
+            <text className="ancestor-map-cluster__count" y={fontSize * 0.35} fontSize={fontSize}>{count}</text>
+            <title>{`${count} ${count === 1 ? "event" : "events"} · ${locationLabel}`}</title>
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+function MapClusterPanel({ cluster, onClose, onOpenEvent, locationsById }) {
+  const locationNames = [...new Set(cluster.places.map(({ location }) => formatLocation(location)).filter(Boolean))];
+  const heading = locationNames.length === 1 ? locationNames[0] : `${cluster.places.length} nearby places`;
+
+  return (
+    <aside className="ancestor-person-panel ancestor-map-panel" aria-label={`Map events: ${heading}`}>
+      <div className="ancestor-person-panel__header">
+        <span>MAP CLUSTER</span>
+        <button type="button" aria-label="Close map cluster details" onClick={onClose}><X size={18} /></button>
+      </div>
+      <div className="ancestor-person-panel__identity">
+        <div>
+          <h2>{heading || "Unspecified location"}</h2>
+          <p>{cluster.events.length} recorded events</p>
+        </div>
+      </div>
+      {locationNames.length > 1 && (
+        <section className="ancestor-person-panel__section">
+          <h3>Nearby places</h3>
+          <p>{locationNames.slice(0, 5).join(" · ")}{locationNames.length > 5 ? ` · +${locationNames.length - 5} more` : ""}</p>
+        </section>
+      )}
+      <section className="ancestor-person-panel__section ancestor-map-panel__events">
+        <h3>Events</h3>
+        <div className="ancestor-person-panel__parents">
+          {cluster.events.map((event) => {
+            const date = event.date ? formatTimelineDate(event.date) : "Date not recorded";
+            const location = event.locationId ? locationsById.get(event.locationId) : null;
+            return (
+              <button type="button" key={event.key} onClick={() => onOpenEvent(event)}>
+                <strong>{event.title}</strong>
+                <span>{date}{location ? ` · ${formatLocation(location)}` : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </aside>
+  );
+}
+
+function TimelineYearAxis({ view, width }) {
+  if (!width || !view.scale) return null;
+  const minVisibleYear = (-view.x / view.scale) / TIMELINE_YEAR_WIDTH;
+  const maxVisibleYear = ((width - view.x) / view.scale) / TIMELINE_YEAR_WIDTH;
+  const desiredStep = 100 / (TIMELINE_YEAR_WIDTH * view.scale);
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, desiredStep)));
+  const step = [1, 2, 5, 10].map((factor) => factor * magnitude)
+    .find((candidate) => candidate >= desiredStep) || 10 * magnitude;
+  const ticks = [];
+  for (let year = Math.ceil(minVisibleYear / step) * step; year <= maxVisibleYear; year += step) {
+    ticks.push(year);
+  }
+
+  return (
+    <div className="ancestor-timeline-axis" aria-hidden="true">
+      {ticks.map((year) => (
+        <span
+          key={year}
+          className={year % 50 === 0 ? "ancestor-timeline-axis__tick ancestor-timeline-axis__tick--major" : "ancestor-timeline-axis__tick"}
+          style={{ left: year * TIMELINE_YEAR_WIDTH * view.scale + view.x }}
+        >
+          {year}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function FamilyConnector({ family }) {
+  if (!family.children.length) return null;
+  const { parent, partner, children } = family;
+  const orderedChildren = [...children].sort((a, b) => a.x - b.x);
+  const junctionX = partner ? (parent.x + partner.x) / 2 : parent.x;
+  const junctionY = parent.y + NODE_HEIGHT / 2 + 12;
+  const branchY = orderedChildren[0].y - NODE_HEIGHT / 2 - 18;
+  const childStart = orderedChildren[0].x;
+  const childEnd = orderedChildren[orderedChildren.length - 1].x;
+  const segments = [];
+
+  if (partner) {
+    const coupleStart = Math.min(parent.x, partner.x) + NODE_WIDTH / 2;
+    const coupleEnd = Math.max(parent.x, partner.x) - NODE_WIDTH / 2;
+    segments.push(`M ${parent.x} ${parent.y + NODE_HEIGHT / 2} V ${junctionY}`);
+    segments.push(`M ${partner.x} ${partner.y + NODE_HEIGHT / 2} V ${junctionY}`);
+    segments.push(`M ${coupleStart} ${junctionY} H ${coupleEnd}`);
+  } else {
+    segments.push(`M ${parent.x} ${parent.y + NODE_HEIGHT / 2} V ${junctionY}`);
+  }
+
+  segments.push(`M ${junctionX} ${junctionY} V ${branchY}`);
+  segments.push(`M ${Math.min(junctionX, childStart)} ${branchY} H ${Math.max(junctionX, childEnd)}`);
+  orderedChildren.forEach((child) => {
+    segments.push(`M ${child.x} ${branchY} V ${child.y - NODE_HEIGHT / 2}`);
+  });
+
+  return (
+    <g className="ancestor-family-connector" pointerEvents="none">
+      <path className="ancestor-family-link" d={segments.join(" ")} />
+      <circle className="ancestor-family-dot" cx={junctionX} cy={junctionY} r="4" />
+    </g>
+  );
+}
+
 function FanChart({ chart, scale, onOpen }) {
   const center = chart.width / 2;
 
@@ -576,6 +1405,10 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
   const [photoExtension, setPhotoExtension] = useState("jpg");
   const [hasPhoto, setHasPhoto] = useState(true);
   const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photoExtension}`;
+  const centerName = cleanName(person.first_name?.trim())
+    || cleanName(person.last_name?.trim())
+    || cleanName(person.married_name?.trim())
+    || "Person";
   const parents = [
     ["Father", person.father_id],
     ["Mother", person.mother_id],
@@ -604,7 +1437,7 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
         <button type="button" aria-label="Close person details" onClick={onClose}><X size={18} /></button>
       </div>
       <button className="ancestor-person-panel__center" type="button" onClick={() => onCenter(person.id)}>
-        Center chart here
+        {`Center Chart on ${centerName}`}
       </button>
       <div className="ancestor-person-panel__identity">
         {hasPhoto && (
@@ -677,15 +1510,56 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
   );
 }
 
+function TimelineEventPanel({ event, locationsById, onClose, onOpenPerson }) {
+  const location = event.locationId ? locationsById.get(event.locationId) : null;
+  const eventType = event.type === "marriage" ? "Wedding" : event.type === "birth" ? "Birth" : "Death";
+  const locationName = location ? formatLocation(location) : "";
+
+  return (
+    <aside className="ancestor-person-panel ancestor-event-panel" aria-label={`${eventType} event details`}>
+      <div className="ancestor-person-panel__header">
+        <span>EVENT DETAILS</span>
+        <button type="button" aria-label="Close event details" onClick={onClose}><X size={18} /></button>
+      </div>
+      <div className="ancestor-person-panel__identity">
+        <div>
+          <h2>{eventType}</h2>
+          <p>{event.date ? formatTimelineDate(event.date) : "Date not recorded"}</p>
+        </div>
+      </div>
+      <dl className="ancestor-person-panel__facts">
+        <div><dt>Location</dt><dd>{locationName || "Not recorded"}</dd></div>
+      </dl>
+      <section className="ancestor-person-panel__section">
+        <h3>Participants</h3>
+        <div className="ancestor-person-panel__parents">
+          {event.participants.map((person) => (
+            <button type="button" key={person.id} onClick={() => onOpenPerson(person)}>
+              <strong>{fullName(person)}</strong>
+              <span>{lifeDates(person)}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </aside>
+  );
+}
+
 export default function AncestorWeb() {
   const [people, setPeople] = useState([]);
+  const [marriages, setMarriages] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [aboveGenerations, setAboveGenerations] = useState(3);
   const [belowGenerations, setBelowGenerations] = useState(0);
   const [showSiblings, setShowSiblings] = useState(false);
   const [viewMode, setViewMode] = useState("web");
-  const [stylePreset, setStylePreset] = useState("heritage");
+  const [timelineYear, setTimelineYear] = useState("");
+  const [timelineCursorYear, setTimelineCursorYear] = useState(new Date().getFullYear());
+  const [stylePreset, setStylePreset] = useState("midnight");
   const [detailsId, setDetailsId] = useState("");
+  const [selectedTimelineEvent, setSelectedTimelineEvent] = useState(null);
+  const [selectedMapCluster, setSelectedMapCluster] = useState(null);
   const [focusHistory, setFocusHistory] = useState([]);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -702,7 +1576,11 @@ export default function AncestorWeb() {
     let active = true;
     async function loadPeople() {
       try {
-        const rows = await fetchCsv(`${DATA_BASE}people.csv`);
+        const [rows, marriageRows, locationRows] = await Promise.all([
+          fetchCsv(`${DATA_BASE}people.csv`),
+          fetchCsv(`${DATA_BASE}marriages.csv`),
+          fetchCsv(`${DATA_BASE}location.csv`),
+        ]);
         if (!active) return;
         const cleanPeople = rows
           .filter((person) => person.id)
@@ -713,7 +1591,21 @@ export default function AncestorWeb() {
             mother_id: String(person.mother_id || "").trim(),
           }));
         if (!cleanPeople.length) throw new Error("The people register contains no records.");
+        const cleanMarriages = marriageRows.map((marriage) => ({
+          ...marriage,
+          husband: String(marriage.husband || "").trim(),
+          wife: String(marriage.wife || "").trim(),
+          location_id: String(marriage.location_id || "").trim(),
+        }));
+        const cleanLocations = locationRows
+          .filter((location) => location.location_id)
+          .map((location) => ({
+            ...location,
+            location_id: String(location.location_id).trim(),
+          }));
         setPeople(cleanPeople);
+        setMarriages(cleanMarriages);
+        setLocations(cleanLocations);
         setSelectedId(cleanPeople[0].id);
       } catch (error) {
         if (active) setLoadError(`The family register could not be loaded. ${error.message}`);
@@ -732,6 +1624,7 @@ export default function AncestorWeb() {
   }, []);
 
   const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
+  const locationsById = useMemo(() => new Map(locations.map((location) => [location.location_id, location])), [locations]);
   const selectedPerson = peopleById.get(selectedId);
   const detailsPerson = peopleById.get(detailsId);
   const web = useMemo(
@@ -744,12 +1637,32 @@ export default function AncestorWeb() {
     () => selectedPerson ? buildFan(selectedPerson, peopleById) : null,
     [selectedPerson, peopleById],
   );
-  const activeLayout = viewMode === "fan" ? fan : web;
+  const timeline = useMemo(
+    () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
+    [selectedPerson, peopleById, marriages],
+  );
+  const mapEvents = useMemo(
+    () => selectedPerson ? buildMapEvents(selectedPerson, peopleById, marriages) : [],
+    [selectedPerson, peopleById, marriages],
+  );
+  const map = useMemo(
+    () => viewMode === "map" ? buildMapClusters(mapEvents, locationsById, view.scale) : null,
+    [mapEvents, locationsById, view.scale, viewMode],
+  );
+  const activeLayout = viewMode === "fan"
+    ? fan
+    : viewMode === "timeline"
+      ? timeline
+      : viewMode === "map"
+        ? MAP_LAYOUT
+        : web;
   const knownPeople = viewMode === "fan"
     ? fan?.knownAncestors || 0
-    : web
-    ? new Set(web.rows.flat().filter((node) => node.person.id !== selectedId).map((node) => node.person.id)).size
-    : 0;
+    : viewMode === "timeline"
+      ? Math.max(0, (timeline?.peopleCount || 0) - 1)
+      : web
+        ? new Set(web.rows.flat().filter((node) => node.person.id !== selectedId).map((node) => node.person.id)).size
+        : 0;
   const results = useMemo(() => {
     const search = query.trim().toLowerCase();
     if (!search) return [];
@@ -760,17 +1673,48 @@ export default function AncestorWeb() {
   }, [people, query]);
 
   useEffect(() => {
-    if (!detailsPerson) return undefined;
+    if (!detailsPerson && !selectedTimelineEvent && !selectedMapCluster) return undefined;
     function closeDetails(event) {
-      if (event.key === "Escape") setDetailsId("");
+      if (event.key === "Escape") {
+        setDetailsId("");
+        setSelectedTimelineEvent(null);
+        setSelectedMapCluster(null);
+      }
     }
     document.addEventListener("keydown", closeDetails);
     return () => document.removeEventListener("keydown", closeDetails);
-  }, [detailsPerson]);
+  }, [detailsPerson, selectedTimelineEvent, selectedMapCluster]);
+
+  useEffect(() => {
+    if (!timeline) return;
+    setTimelineYear(String(timeline.focusYear));
+    setTimelineCursorYear(timeline.focusYear);
+  }, [timeline]);
 
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
     if (!container || !activeLayout) return;
+    if (viewMode === "timeline") {
+      setView({
+        scale: TIMELINE_INITIAL_SCALE,
+        x: container.clientWidth / 2 - timeline.focusX * TIMELINE_INITIAL_SCALE,
+        y: container.clientHeight / 2 - timeline.focusY * TIMELINE_INITIAL_SCALE,
+      });
+      return;
+    }
+    if (viewMode === "map") {
+      const scale = Math.min(
+        (container.clientWidth - 64) / MAP_WIDTH,
+        (container.clientHeight - 80) / MAP_HEIGHT,
+        1.5,
+      );
+      setView({
+        scale,
+        x: container.clientWidth / 2 - (MAP_WIDTH / 2) * scale,
+        y: container.clientHeight / 2 - (MAP_HEIGHT / 2) * scale,
+      });
+      return;
+    }
     const fanFocusRadius = viewMode === "fan" && !showAll
       ? FAN_CENTER_RADIUS + Math.min(fan.maxDepth, 8) * (FAN_RING_WIDTH + FAN_RING_GAP) + NODE_WIDTH / 2 + 20
       : null;
@@ -786,7 +1730,7 @@ export default function AncestorWeb() {
       x: container.clientWidth / 2 - (activeLayout.width / 2) * scale,
       y: container.clientHeight / 2 - (activeLayout.height / 2) * scale,
     });
-  }, [activeLayout, fan, viewMode]);
+  }, [activeLayout, fan, timeline, viewMode]);
 
   useEffect(() => {
     fitView();
@@ -803,6 +1747,8 @@ export default function AncestorWeb() {
     }
     setSelectedId(id);
     setDetailsId("");
+    setSelectedTimelineEvent(null);
+    setSelectedMapCluster(null);
     setQuery("");
     setSearchOpen(false);
     pointersRef.current.clear();
@@ -816,6 +1762,8 @@ export default function AncestorWeb() {
     setFocusHistory((history) => history.slice(0, -1));
     setSelectedId(previousId);
     setDetailsId("");
+    setSelectedTimelineEvent(null);
+    setSelectedMapCluster(null);
     setQuery("");
     setSearchOpen(false);
     pointersRef.current.clear();
@@ -825,6 +1773,8 @@ export default function AncestorWeb() {
 
   function openPersonDetails(person) {
     setDetailsId(person.id);
+    setSelectedTimelineEvent(null);
+    setSelectedMapCluster(null);
     setQuery("");
     setSearchOpen(false);
     pointersRef.current.clear();
@@ -832,8 +1782,33 @@ export default function AncestorWeb() {
     setDragging(false);
   }
 
+  function openTimelineEvent(event) {
+    setDetailsId("");
+    setSelectedMapCluster(null);
+    setSelectedTimelineEvent(event);
+  }
+
+  function openMapCluster(cluster) {
+    setDetailsId("");
+    setSelectedTimelineEvent(null);
+    setSelectedMapCluster(cluster);
+  }
+
+  function jumpToTimelineYear(event) {
+    event.preventDefault();
+    const year = Number(timelineYear);
+    const container = containerRef.current;
+    if (!timeline || !container || !Number.isInteger(year) || year < timeline.minYear || year > timeline.maxYear) return;
+    setTimelineCursorYear(year);
+    setView((current) => ({
+      ...current,
+      x: container.clientWidth / 2 - (year + 0.5) * TIMELINE_YEAR_WIDTH * current.scale,
+    }));
+  }
+
   function onPointerDown(event) {
     if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest(".ancestor-zoom, .ancestor-person-panel")) return;
+    if (event.target.closest(".ancestor-boundary-arrow, .ancestor-timeline-event, .ancestor-map-cluster")) return;
     const pointers = pointersRef.current;
     if (pointers.size >= 2) return;
     const onPerson = event.target.closest(".ancestor-node, .ancestor-fan-sector");
@@ -988,7 +1963,10 @@ export default function AncestorWeb() {
         </div>
       </header>
 
-      <section className="ancestor-toolbar" aria-label="Ancestor web controls">
+      <section
+        className="ancestor-toolbar"
+        aria-label={viewMode === "timeline" ? "Family timeline controls" : viewMode === "map" ? "Family event map controls" : "Ancestor web controls"}
+      >
         <div className="ancestor-picker" ref={searchRef}>
           <label htmlFor="person-search">CENTER YOUR WEB ON</label>
           <div className="ancestor-search">
@@ -1032,7 +2010,7 @@ export default function AncestorWeb() {
               <div className="ancestor-generation-control">
                 <label>ABOVE</label>
                 <div className="ancestor-depth-options" role="group" aria-label="Generations above">
-                  {[0, 1, 2, 3, 4, 5].map((depth) => (
+                  {GENERATION_OPTIONS.map((depth) => (
                     <button type="button" key={depth} aria-pressed={aboveGenerations === depth} onClick={() => setAboveGenerations(depth)}>
                       {depth}
                     </button>
@@ -1042,7 +2020,7 @@ export default function AncestorWeb() {
               <div className="ancestor-generation-control">
                 <label>BELOW</label>
                 <div className="ancestor-depth-options" role="group" aria-label="Generations below">
-                  {[0, 1, 2, 3, 4, 5].map((depth) => (
+                  {GENERATION_OPTIONS.map((depth) => (
                     <button type="button" key={depth} aria-pressed={belowGenerations === depth} onClick={() => setBelowGenerations(depth)}>
                       {depth}
                     </button>
@@ -1059,20 +2037,44 @@ export default function AncestorWeb() {
                 <span>Show siblings only</span>
               </label>
             </div>
-          ) : (
+          ) : viewMode === "fan" ? (
             <div className="ancestor-depth">
               <div>
                 <label>ANCESTRY DEPTH</label>
                 <p>All recorded generations</p>
               </div>
             </div>
+          ) : viewMode === "map" ? (
+            <div className="ancestor-depth">
+              <div>
+                <label>EVENT MAP</label>
+                <p>Births, weddings & deaths by location</p>
+              </div>
+            </div>
+          ) : (
+            <form className="ancestor-timeline-year-control" onSubmit={jumpToTimelineYear}>
+              <label htmlFor="timeline-year">GO TO YEAR</label>
+              <input
+                id="timeline-year"
+                type="number"
+                min={timeline?.minYear}
+                max={timeline?.maxYear}
+                step="1"
+                required
+                value={timelineYear}
+                onChange={(event) => setTimelineYear(event.target.value)}
+              />
+              <button type="submit"><Search size={14} /> Go</button>
+            </form>
           )}
           <div className="ancestor-toolbar-actions">
             <div className="ancestor-view-control">
               <label>VIEW</label>
-              <div className="ancestor-view-options" role="group" aria-label="Ancestor chart view">
+              <div className="ancestor-view-options" role="group" aria-label="Family history view">
                 <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
                 <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
+                <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
+                <button type="button" aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
               </div>
             </div>
             <button
@@ -1096,17 +2098,27 @@ export default function AncestorWeb() {
         </div>
         {activeLayout && (
           <span className="ancestor-count">
-            <strong>{knownPeople}</strong> {viewMode === "fan" ? "known ancestors" : "known relatives"}
+            <strong>{viewMode === "map" ? map.mappedEventCount : knownPeople}</strong> {viewMode === "map"
+              ? "mapped events"
+              : viewMode === "fan"
+                ? "known ancestors"
+                : "known relatives"}
             <span className="ancestor-count-divider">·</span>
-            {viewMode === "fan" ? `${fan.maxDepth} generations back` : `${aboveGenerations} up · ${belowGenerations} down`}
+            {viewMode === "map"
+              ? `${map.mappedPlaceCount} locations · ${map.unmappedEventCount} not mapped`
+              : viewMode === "fan"
+                ? `${fan.maxDepth} generations back`
+                : viewMode === "timeline"
+                  ? `${timeline.minYear}–Present`
+                  : `${aboveGenerations} up · ${belowGenerations} down`}
           </span>
         )}
       </section>
 
       <section
-        className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson ? " ancestor-canvas--details-open" : ""}`}
+        className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson || selectedTimelineEvent || selectedMapCluster ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
-        aria-label={viewMode === "fan" ? "Interactive ancestor fan chart" : "Interactive ancestor graph"}
+        aria-label={viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -1125,7 +2137,13 @@ export default function AncestorWeb() {
               width="100%"
               height="100%"
               role="img"
-              aria-label={`${viewMode === "fan" ? "Ancestor fan chart" : "Ancestor graph"} for ${fullName(selectedPerson)}`}
+              aria-label={`${viewMode === "fan"
+                ? "Ancestor fan chart"
+                : viewMode === "timeline"
+                  ? "Family life timeline"
+                  : viewMode === "map"
+                    ? "Family events map"
+                    : "Ancestor graph"} for ${fullName(selectedPerson)}`}
             >
               <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
                 {viewMode === "web" ? (
@@ -1149,6 +2167,9 @@ export default function AncestorWeb() {
                         d={`M ${from.x} ${from.y + NODE_HEIGHT / 2} C ${from.x} ${from.y + ROW_GAP * 0.56}, ${to.x} ${to.y - ROW_GAP * 0.56}, ${to.x} ${to.y - NODE_HEIGHT / 2}`}
                       />
                     ))}
+                    {web.families.map((family) => (
+                      <FamilyConnector key={family.key} family={family} />
+                    ))}
                     {web.rows.flat().map((node) => (
                       <PersonCard
                         key={node.key}
@@ -1157,7 +2178,38 @@ export default function AncestorWeb() {
                         onOpen={openPersonDetails}
                       />
                     ))}
+                    {web.rows.flat().filter((node) => node.hasMoreAncestors).map((node) => (
+                      <BoundaryArrow
+                        key={`${node.key}.more-ancestors`}
+                        node={node}
+                        direction="up"
+                        onCenter={centerPerson}
+                      />
+                    ))}
+                    {web.rows.flat().filter((node) => node.hasMoreDescendants).map((node) => (
+                      <BoundaryArrow
+                        key={`${node.key}.more-descendants`}
+                        node={node}
+                        direction="down"
+                        onCenter={centerPerson}
+                      />
+                    ))}
                   </>
+                ) : viewMode === "timeline" ? (
+                  <TimelineChart
+                    chart={timeline}
+                    selectedYear={timelineCursorYear}
+                    onOpenEvent={openTimelineEvent}
+                  />
+                ) : viewMode === "map" ? (
+                  <MapChart
+                    clusters={map.clusters}
+                    scale={view.scale}
+                    view={view}
+                    viewportWidth={containerRef.current?.clientWidth || 0}
+                    viewportHeight={containerRef.current?.clientHeight || 0}
+                    onSelectCluster={openMapCluster}
+                  />
                 ) : (
                   <>
                     <FanChart chart={fan} scale={view.scale} onOpen={openPersonDetails} />
@@ -1170,9 +2222,28 @@ export default function AncestorWeb() {
                 )}
               </g>
             </svg>
+            {viewMode === "timeline" && (
+              <TimelineYearAxis
+                view={view}
+                width={containerRef.current?.clientWidth || 0}
+              />
+            )}
+            {viewMode === "map" && (
+              <div className="ancestor-map-attribution">
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                  © OpenStreetMap contributors
+                </a>
+              </div>
+            )}
             <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
-              {viewMode === "fan" ? "Each ring is a generation" : "Parents above · children below"}
+              {viewMode === "fan"
+                ? "Each ring is a generation"
+                : viewMode === "timeline"
+                  ? "Birth, marriage & death by year"
+                  : viewMode === "map"
+                    ? "Select a cluster for events · drag to pan"
+                    : "Parents above · children below"}
               <span>·</span> Click a person for details
             </div>
             <div className="ancestor-zoom" aria-label="Zoom controls">
@@ -1181,7 +2252,13 @@ export default function AncestorWeb() {
               <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
               <button
                 type="button"
-                aria-label={viewMode === "fan" ? "Fit all ancestors to view" : "Fit ancestor web to view"}
+                aria-label={viewMode === "fan"
+                  ? "Fit all ancestors to view"
+                  : viewMode === "timeline"
+                    ? "Center on focused person"
+                    : viewMode === "map"
+                      ? "Fit map to view"
+                      : "Fit ancestor web to view"}
                 onClick={() => fitView(true)}
               >
                 <ArrowDownLeft size={16} />
@@ -1197,11 +2274,36 @@ export default function AncestorWeb() {
                 onOpen={openPersonDetails}
               />
             )}
+            {selectedTimelineEvent && (
+              <TimelineEventPanel
+                event={selectedTimelineEvent}
+                locationsById={locationsById}
+                onClose={() => setSelectedTimelineEvent(null)}
+                onOpenPerson={openPersonDetails}
+              />
+            )}
+            {selectedMapCluster && (
+              <MapClusterPanel
+                cluster={selectedMapCluster}
+                locationsById={locationsById}
+                onClose={() => setSelectedMapCluster(null)}
+                onOpenEvent={openTimelineEvent}
+              />
+            )}
           </>
         )}
       </section>
       <footer className="ancestor-footer">
-        <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
+        {viewMode === "timeline" || viewMode === "map" ? (
+          <>
+            <span><i className="ancestor-legend-dot ancestor-legend-dot--birth" /> Birth</span>
+            <span><i className="ancestor-legend-dot ancestor-legend-dot--marriage" /> Marriage</span>
+            <span><i className="ancestor-legend-dot ancestor-legend-dot--death" /> Death</span>
+            {viewMode === "map" && <span><i className="ancestor-legend-dot ancestor-legend-dot--cluster" /> Event cluster</span>}
+          </>
+        ) : (
+          <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
+        )}
         <span className="ancestor-footer-tip">Drag to move <b>·</b> Scroll to zoom</span>
       </footer>
     </main>
