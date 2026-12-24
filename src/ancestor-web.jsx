@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Plus, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -804,6 +804,34 @@ function buildMapEvents(root, peopleById, marriages) {
   return events.sort((a, b) => (a.date?.year || Infinity) - (b.date?.year || Infinity) || a.title.localeCompare(b.title));
 }
 
+function buildMapMigration(events, locationsById, focusId) {
+  const migrationEvents = events.flatMap((event) => {
+    const location = locationsById.get(event.locationId);
+    const latitudeValue = String(location?.latitude || "").trim();
+    const longitudeValue = String(location?.longitude || "").trim();
+    const latitude = Number(latitudeValue);
+    const longitude = Number(longitudeValue);
+    const year = event.date?.year;
+    if (!latitudeValue || !longitudeValue || !Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(year)) return [];
+    return [{
+      ...event,
+      ...projectMapPoint(latitude, longitude),
+      location,
+      year,
+      personIds: [...new Set(event.participants.map((person) => person.id))],
+    }];
+  }).sort((a, b) => b.year - a.year || Number(b.personIds.includes(focusId)) - Number(a.personIds.includes(focusId)) || a.title.localeCompare(b.title));
+  const focusEvent = migrationEvents.find((event) => event.personIds.includes(focusId));
+  const years = migrationEvents.map((event) => event.year);
+
+  return {
+    events: migrationEvents,
+    focusEventKey: focusEvent?.key || null,
+    minYear: years.length ? Math.min(...years) : null,
+    maxYear: years.length ? Math.max(...years) : null,
+  };
+}
+
 function buildMapClusters(events, locationsById, scale) {
   const placesById = new Map();
   let unmappedEventCount = 0;
@@ -1128,7 +1156,76 @@ function TimelineChart({ chart, selectedYear, onOpenEvent }) {
   );
 }
 
-function MapChart({ clusters, scale, view, viewportWidth, viewportHeight, onSelectCluster }) {
+function MapMigrationLayer({ events, year, focusEventKey, focusId, scale }) {
+  const visibleEvents = events.filter((event) => event.year >= year || event.key === focusEventKey);
+  const tracks = new Map();
+  visibleEvents.forEach((event) => {
+    event.participants.forEach((person) => {
+      if (!tracks.has(person.id)) tracks.set(person.id, { person, events: [] });
+      tracks.get(person.id).events.push(event);
+    });
+  });
+
+  return (
+    <g className="ancestor-map-migration">
+      <g className="ancestor-map-migration__paths">
+        {[...tracks.values()].map(({ person, events: personEvents }) => {
+          const points = personEvents.filter((event, index) => (
+            index === 0 || event.x !== personEvents[index - 1].x || event.y !== personEvents[index - 1].y
+          ));
+          if (points.length < 2) return null;
+          return (
+            <path
+              key={`migration-path-${person.id}`}
+              className={`ancestor-map-migration__path${person.id === focusId ? " ancestor-map-migration__path--focus" : ""}`}
+              d={points.map((event, index) => `${index ? "L" : "M"} ${event.x} ${event.y}`).join(" ")}
+            >
+              <title>{`${fullName(person)} migration path`}</title>
+            </path>
+          );
+        })}
+      </g>
+      {visibleEvents.map((event) => {
+        const isFocus = event.personIds.includes(focusId);
+        const location = event.location;
+        const radius = (isFocus ? 7 : 5) / Math.max(scale, MIN_ZOOM);
+        return (
+          <g
+            key={`migration-event-${event.key}`}
+            className={`ancestor-map-migration__event${isFocus ? " ancestor-map-migration__event--focus" : ""}`}
+            transform={`translate(${event.x} ${event.y})`}
+          >
+            <circle r={radius} />
+            <title>{`${event.year}: ${event.title} · ${formatLocation(location)}`}</title>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function MapMigrationControls({ available, playing, year, minYear, maxYear, onToggle, onReset }) {
+  const finished = year !== null && year <= minYear;
+  const label = playing ? "Pause migration" : finished ? "Replay migration" : year === null ? "Animate migration" : "Resume migration";
+  const Icon = playing ? Pause : finished ? RotateCcw : Play;
+
+  return (
+    <div className="ancestor-map-migration-controls">
+      <button type="button" onClick={onToggle} disabled={!available} aria-label={label}>
+        <Icon size={15} /> {label}
+      </button>
+      {year !== null && (
+        <>
+          <span aria-live="polite">Rewinding through {year}</span>
+          <button type="button" onClick={onReset} aria-label="Reset map animation"><X size={14} /></button>
+        </>
+      )}
+      {!available && <span>{maxYear === null ? "No dated locations to animate" : "Events span only one year"}</span>}
+    </div>
+  );
+}
+
+function MapChart({ clusters, migration, migrationYear, focusId, scale, view, viewportWidth, viewportHeight, onSelectCluster }) {
   const [failedTileUrls, setFailedTileUrls] = useState(() => new Set());
   const tiles = visibleMapTiles(view, viewportWidth, viewportHeight);
   const failedVisibleTiles = tiles.some((tile) => failedTileUrls.has(tile.url));
@@ -1179,11 +1276,19 @@ function MapChart({ clusters, scale, view, viewportWidth, viewportHeight, onSele
           </text>
         </g>
       )}
-      {clusters.map((cluster) => {
+      {migrationYear !== null ? (
+        <MapMigrationLayer
+          events={migration.events}
+          year={migrationYear}
+          focusEventKey={migration.focusEventKey}
+          focusId={focusId}
+          scale={scale}
+        />
+      ) : clusters.map((cluster) => {
         const count = cluster.events.length;
         const mapScale = Math.max(scale, MIN_ZOOM);
         const zoomFactor = Math.sqrt(mapScale);
-        const radius = Math.max(3, Math.min(16, 8 + Math.log2(count) * 1.5) / zoomFactor) / mapScale;
+        const radius = Math.max(4, Math.min(16, 8 + Math.log2(count) * 1.5) / zoomFactor) / mapScale;
         const haloPadding = Math.max(1.25, 4 / zoomFactor) / mapScale;
         const fontSize = Math.max(4.5, 10 / zoomFactor) / mapScale;
         const locationLabel = cluster.places.length === 1
@@ -1556,6 +1661,8 @@ export default function AncestorWeb() {
   const [viewMode, setViewMode] = useState("web");
   const [timelineYear, setTimelineYear] = useState("");
   const [timelineCursorYear, setTimelineCursorYear] = useState(new Date().getFullYear());
+  const [migrationPlaying, setMigrationPlaying] = useState(false);
+  const [migrationYear, setMigrationYear] = useState(null);
   const [stylePreset, setStylePreset] = useState("midnight");
   const [detailsId, setDetailsId] = useState("");
   const [selectedTimelineEvent, setSelectedTimelineEvent] = useState(null);
@@ -1645,6 +1752,10 @@ export default function AncestorWeb() {
     () => selectedPerson ? buildMapEvents(selectedPerson, peopleById, marriages) : [],
     [selectedPerson, peopleById, marriages],
   );
+  const migration = useMemo(
+    () => buildMapMigration(mapEvents, locationsById, selectedId),
+    [mapEvents, locationsById, selectedId],
+  );
   const map = useMemo(
     () => viewMode === "map" ? buildMapClusters(mapEvents, locationsById, view.scale) : null,
     [mapEvents, locationsById, view.scale, viewMode],
@@ -1690,6 +1801,29 @@ export default function AncestorWeb() {
     setTimelineYear(String(timeline.focusYear));
     setTimelineCursorYear(timeline.focusYear);
   }, [timeline]);
+
+  useEffect(() => {
+    setMigrationPlaying(false);
+    setMigrationYear(null);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (viewMode !== "map") setMigrationPlaying(false);
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (!migrationPlaying || viewMode !== "map" || migrationYear === null) return undefined;
+    if (migrationYear <= migration.minYear) {
+      setMigrationPlaying(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      const nextYear = migrationYear - 1;
+      setMigrationYear(nextYear);
+      if (nextYear <= migration.minYear) setMigrationPlaying(false);
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [migrationPlaying, migrationYear, migration.minYear, viewMode]);
 
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
@@ -1794,6 +1928,21 @@ export default function AncestorWeb() {
     setSelectedMapCluster(cluster);
   }
 
+  function toggleMapMigration() {
+    if (migrationPlaying) {
+      setMigrationPlaying(false);
+      return;
+    }
+    if (migration.maxYear === null || migration.minYear === null || migration.maxYear <= migration.minYear) return;
+    if (migrationYear === null || migrationYear <= migration.minYear) setMigrationYear(migration.maxYear);
+    setMigrationPlaying(true);
+  }
+
+  function resetMapMigration() {
+    setMigrationPlaying(false);
+    setMigrationYear(null);
+  }
+
   function jumpToTimelineYear(event) {
     event.preventDefault();
     const year = Number(timelineYear);
@@ -1807,7 +1956,7 @@ export default function AncestorWeb() {
   }
 
   function onPointerDown(event) {
-    if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest(".ancestor-zoom, .ancestor-person-panel")) return;
+    if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest(".ancestor-zoom, .ancestor-person-panel, .ancestor-map-migration-controls, .ancestor-map-attribution")) return;
     if (event.target.closest(".ancestor-boundary-arrow, .ancestor-timeline-event, .ancestor-map-cluster")) return;
     const pointers = pointersRef.current;
     if (pointers.size >= 2) return;
@@ -2204,6 +2353,9 @@ export default function AncestorWeb() {
                 ) : viewMode === "map" ? (
                   <MapChart
                     clusters={map.clusters}
+                    migration={migration}
+                    migrationYear={migrationYear}
+                    focusId={selectedId}
                     scale={view.scale}
                     view={view}
                     viewportWidth={containerRef.current?.clientWidth || 0}
@@ -2229,11 +2381,22 @@ export default function AncestorWeb() {
               />
             )}
             {viewMode === "map" && (
-              <div className="ancestor-map-attribution">
-                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-                  © OpenStreetMap contributors
-                </a>
-              </div>
+              <>
+                <MapMigrationControls
+                  available={migration.minYear !== null && migration.maxYear > migration.minYear}
+                  playing={migrationPlaying}
+                  year={migrationYear}
+                  minYear={migration.minYear}
+                  maxYear={migration.maxYear}
+                  onToggle={toggleMapMigration}
+                  onReset={resetMapMigration}
+                />
+                <div className="ancestor-map-attribution">
+                  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                    © OpenStreetMap contributors
+                  </a>
+                </div>
+              </>
             )}
             <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />

@@ -254,6 +254,15 @@ button, input { font: inherit; }
 .ancestor-map-cluster__marker { fill: var(--burgundy); stroke: var(--card); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ancestor-map-cluster__count { fill: var(--card); font-family: var(--font-mono); font-weight: 700; text-anchor: middle; pointer-events: none; }
 .ancestor-map-cluster:hover .ancestor-map-cluster__halo, .ancestor-map-cluster:focus-visible .ancestor-map-cluster__halo { fill-opacity: .46; stroke-width: 2; }
+.ancestor-map-migration__path { fill: none; stroke: var(--brass); stroke-width: 2; stroke-dasharray: 6 5; opacity: .7; vector-effect: non-scaling-stroke; }
+.ancestor-map-migration__path--focus { stroke: var(--burgundy); stroke-width: 3; opacity: .9; }
+.ancestor-map-migration__event circle { fill: var(--brass); stroke: var(--card); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ancestor-map-migration__event--focus circle { fill: var(--burgundy); stroke-width: 2; }
+.ancestor-map-migration-controls { position: absolute; z-index: 2; top: 12px; left: 20px; display: flex; align-items: center; flex-wrap: wrap; gap: 7px; max-width: calc(100% - 190px); padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); box-shadow: 0 2px 6px rgba(37, 43, 59, .08); color: var(--muted); font: 10px var(--font-mono); }
+.ancestor-map-migration-controls button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--ink); font: 11px var(--font-ui); cursor: pointer; }
+.ancestor-map-migration-controls button:hover:not(:disabled) { border-color: var(--brass); color: var(--burgundy); }
+.ancestor-map-migration-controls button:disabled { color: var(--muted); cursor: not-allowed; opacity: .65; }
+.ancestor-map-migration-controls span { white-space: nowrap; }
 .ancestor-map-panel__events { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 .ancestor-map-panel__events > h3 { flex: 0 0 auto; }
 .ancestor-map-panel__events .ancestor-person-panel__parents { flex: 1 1 0; min-height: 0; overflow-y: auto; align-content: start; }
@@ -341,9 +350,15 @@ button, input { font: inherit; }
   .ancestor-canvas-hint { left: 12px; bottom: 15px; font-size: 9px; }
   .ancestor-zoom { right: 12px; bottom: 12px; }
   .ancestor-map-attribution { top: 10px; right: 12px; }
+  .ancestor-map-migration-controls { top: 10px; left: 12px; max-width: calc(100% - 160px); gap: 4px; padding: 4px; }
+  .ancestor-map-migration-controls button { padding: 0 6px; }
   .ancestor-person-panel { top: auto; right: 0; bottom: 0; left: 0; width: 100%; max-height: 76%; gap: 14px; padding: 14px 16px 16px; border-top: 1px solid var(--line); border-left: 0; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px rgba(37, 43, 59, .14); }
   .ancestor-person-panel__identity h2 { font-size: 19px; }
   .ancestor-canvas--details-open .ancestor-zoom { right: auto; left: 12px; }
+}
+
+@media (max-width: 540px) {
+  .ancestor-map-attribution { top: 88px; }
 }
 
 @media (max-width: 390px) {
