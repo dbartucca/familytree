@@ -15,6 +15,10 @@ const FAN_RING_GAP = 3;
 const MIN_ZOOM = 0.06;
 const MAX_ZOOM = 12;
 const GENERATION_OPTIONS = [0, 3, 5, 7, 10];
+const TIMELINE_YEAR_WIDTH = 18;
+const TIMELINE_ROW_HEIGHT = 62;
+const TIMELINE_GROUP_GAP = 28;
+const TIMELINE_INITIAL_SCALE = 1.3;
 const STYLE_PRESETS = [
   { id: "heritage", label: "Heritage" },
   { id: "midnight", label: "Midnight" },
@@ -514,6 +518,142 @@ function buildFan(root, peopleById) {
   return { nodes, maxDepth, knownAncestors: ancestorIds.size, width: size, height: size };
 }
 
+function buildTimeline(root, peopleById, marriages) {
+  const childrenByParent = new Map();
+  for (const person of peopleById.values()) {
+    for (const parentId of new Set([person.father_id, person.mother_id].filter((id) => peopleById.has(id)))) {
+      if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
+      childrenByParent.get(parentId).push(person.id);
+    }
+  }
+
+  function collectRelatives(getNextIds, direction) {
+    const generations = new Map([[root.id, 0]]);
+    const queue = [root.id];
+    for (let index = 0; index < queue.length; index += 1) {
+      const personId = queue[index];
+      const person = peopleById.get(personId);
+      for (const nextId of getNextIds(person)) {
+        if (!peopleById.has(nextId) || generations.has(nextId)) continue;
+        generations.set(nextId, generations.get(personId) + direction);
+        queue.push(nextId);
+      }
+    }
+    return generations;
+  }
+
+  const ancestorGenerations = collectRelatives(
+    (person) => [person.father_id, person.mother_id].filter(Boolean),
+    -1,
+  );
+  const descendantGenerations = collectRelatives(
+    (person) => childrenByParent.get(person.id) || [],
+    1,
+  );
+  const peopleByGeneration = new Map([[root.id, { person: root, generation: 0 }]]);
+  ancestorGenerations.forEach((generation, id) => {
+    if (id !== root.id) peopleByGeneration.set(id, { person: peopleById.get(id), generation });
+  });
+  descendantGenerations.forEach((generation, id) => {
+    if (id !== root.id && !peopleByGeneration.has(id)) {
+      peopleByGeneration.set(id, { person: peopleById.get(id), generation });
+    }
+  });
+
+  const eventsByPerson = new Map([...peopleByGeneration.keys()].map((id) => [id, []]));
+  function addEvent(personId, event) {
+    const events = eventsByPerson.get(personId);
+    if (events) events.push(event);
+  }
+  function validYear(value) {
+    const year = Number(value);
+    return Number.isInteger(year) && year > 0 ? year : null;
+  }
+
+  peopleByGeneration.forEach(({ person }) => {
+    const birthYear = validYear(person.birth_year);
+    const deathYear = validYear(person.death_year);
+    if (birthYear) addEvent(person.id, { key: `birth-${person.id}`, type: "birth", year: birthYear, label: `Born ${birthYear}` });
+    if (deathYear) addEvent(person.id, { key: `death-${person.id}`, type: "death", year: deathYear, label: `Died ${deathYear}` });
+  });
+
+  marriages.forEach((marriage, index) => {
+    const year = validYear(marriage.year);
+    if (!year) return;
+    const partnerIds = [marriage.husband, marriage.wife].filter(Boolean);
+    for (const personId of new Set(partnerIds)) {
+      const spouseId = partnerIds.find((id) => id !== personId);
+      const spouse = spouseId ? peopleById.get(spouseId) : null;
+      const spouseName = spouse ? fullName(spouse) : "";
+      addEvent(personId, {
+        key: `marriage-${index}-${personId}`,
+        type: "marriage",
+        year,
+        label: `Married ${year}`,
+        description: spouseName ? `Married ${spouseName} · ${year}` : `Marriage · ${year}`,
+      });
+    }
+  });
+
+  const allYears = [...eventsByPerson.values()].flat().map((event) => event.year);
+  const rootBirthYear = validYear(root.birth_year);
+  const rootDeathYear = validYear(root.death_year);
+  const rootEvents = eventsByPerson.get(root.id).sort((a, b) => a.year - b.year);
+  const focusYear = rootBirthYear && rootDeathYear
+    ? Math.round((rootBirthYear + rootDeathYear) / 2)
+    : rootBirthYear || rootDeathYear || rootEvents[0]?.year || new Date().getFullYear();
+  const minYear = allYears.length ? Math.min(...allYears, focusYear) : focusYear - 50;
+  const maxYear = allYears.length ? Math.max(...allYears, focusYear) : focusYear + 50;
+
+  const generationValues = [...new Set([...peopleByGeneration.values()].map(({ generation }) => generation))]
+    .sort((a, b) => a - b);
+  const rows = [];
+  const groups = [];
+  let y = 62;
+  for (const generation of generationValues) {
+    const generationPeople = [...peopleByGeneration.values()]
+      .filter((entry) => entry.generation === generation)
+      .sort((a, b) => birthOrder(a.person, b.person));
+    const startY = y;
+    for (const entry of generationPeople) {
+      const events = eventsByPerson.get(entry.person.id).sort((a, b) => (
+        a.year - b.year || ["birth", "marriage", "death"].indexOf(a.type) - ["birth", "marriage", "death"].indexOf(b.type)
+      ));
+      rows.push({
+        ...entry,
+        events,
+        y,
+        labelX: events.length ? events[0].year * TIMELINE_YEAR_WIDTH - 130 : focusYear * TIMELINE_YEAR_WIDTH - 130,
+      });
+      y += TIMELINE_ROW_HEIGHT;
+    }
+    const generationEventYears = generationPeople.flatMap(({ person }) => (
+      eventsByPerson.get(person.id).map((event) => event.year)
+    ));
+    groups.push({
+      generation,
+      y: (startY + y - TIMELINE_ROW_HEIGHT) / 2,
+      labelX: (generationEventYears.length ? Math.min(...generationEventYears) : focusYear)
+        * TIMELINE_YEAR_WIDTH - 160,
+    });
+    y += TIMELINE_GROUP_GAP;
+  }
+
+  const focusRow = rows.find((row) => row.person.id === root.id);
+  return {
+    rows,
+    groups,
+    width: (maxYear - minYear + 30) * TIMELINE_YEAR_WIDTH,
+    height: y,
+    minYear,
+    maxYear,
+    focusYear,
+    focusX: focusYear * TIMELINE_YEAR_WIDTH,
+    focusY: focusRow?.y || y / 2,
+    peopleCount: peopleByGeneration.size,
+  };
+}
+
 function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
   const point = (radius, angle) => ({
     x: cx + radius * Math.cos(angle),
@@ -667,6 +807,139 @@ function BoundaryArrow({ node, direction, onCenter }) {
         d={isUp ? "M 0 5 V -5 M -4 -1 L 0 -5 L 4 -1" : "M 0 -5 V 5 M -4 1 L 0 5 L 4 1"}
       />
     </g>
+  );
+}
+
+function TimelineChart({ chart, selectedYear, onOpen }) {
+  const firstGridYear = Math.ceil(chart.minYear / 10) * 10;
+  const yearLines = [];
+  for (let year = firstGridYear; year <= chart.maxYear; year += 10) {
+    yearLines.push(year);
+  }
+  const startX = (chart.minYear - 10) * TIMELINE_YEAR_WIDTH;
+  const endX = (chart.maxYear + 10) * TIMELINE_YEAR_WIDTH;
+
+  return (
+    <>
+      {yearLines.map((year) => (
+        <line
+          key={`timeline-grid-${year}`}
+          className={`ancestor-timeline-grid${year % 50 === 0 ? " ancestor-timeline-grid--major" : ""}`}
+          x1={year * TIMELINE_YEAR_WIDTH}
+          x2={year * TIMELINE_YEAR_WIDTH}
+          y1="42"
+          y2={chart.height}
+        />
+      ))}
+      <line
+        className="ancestor-timeline-cursor"
+        x1={selectedYear * TIMELINE_YEAR_WIDTH}
+        x2={selectedYear * TIMELINE_YEAR_WIDTH}
+        y1="42"
+        y2={chart.height}
+      />
+      {chart.groups.map((group) => (
+        <text
+          key={`timeline-generation-${group.generation}`}
+          className="ancestor-timeline-generation"
+          x={group.labelX}
+          y={group.y + 3}
+        >
+          {group.generation === 0
+            ? "FOCUS"
+            : group.generation < 0
+              ? `${Math.abs(group.generation)} GEN BACK`
+              : `${group.generation} GEN DOWN`}
+        </text>
+      ))}
+      {chart.rows.map((row) => {
+        const eventYears = row.events.map((event) => event.year);
+        const firstEventX = eventYears.length ? Math.min(...eventYears) * TIMELINE_YEAR_WIDTH : null;
+        const lastEventX = eventYears.length ? Math.max(...eventYears) * TIMELINE_YEAR_WIDTH : null;
+
+        return (
+          <g
+            key={`timeline-person-${row.person.id}`}
+            className={`ancestor-timeline-person${row.generation === 0 ? " ancestor-timeline-person--focus" : ""}`}
+          >
+            <line
+              className="ancestor-timeline-track"
+              x1={startX}
+              x2={endX}
+              y1={row.y}
+              y2={row.y}
+            />
+            {firstEventX !== null && lastEventX > firstEventX && (
+              <line
+                className="ancestor-timeline-life"
+                x1={firstEventX}
+                x2={lastEventX}
+                y1={row.y}
+                y2={row.y}
+              />
+            )}
+            <text className="ancestor-timeline-name" x={row.labelX} y={row.y - 12} textAnchor="end">
+              {fullName(row.person)}
+            </text>
+            {row.events.length ? row.events.map((event) => (
+              <g
+                key={event.key}
+                className={`ancestor-timeline-event ancestor-timeline-event--${event.type}`}
+                transform={`translate(${event.year * TIMELINE_YEAR_WIDTH} ${row.y})`}
+                role="button"
+                tabIndex={0}
+                aria-label={`${fullName(row.person)}: ${event.description || event.label}`}
+                onClick={() => onOpen(row.person)}
+                onKeyDown={(keyboardEvent) => {
+                  if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") {
+                    keyboardEvent.preventDefault();
+                    onOpen(row.person);
+                  }
+                }}
+              >
+                {event.type === "marriage"
+                  ? <path className="ancestor-timeline-event__marker" d="M 0 -7 L 7 0 L 0 7 L -7 0 Z" />
+                  : <circle className="ancestor-timeline-event__marker" r="6" />}
+                <text className="ancestor-timeline-event__label" x="10" y="4">{event.label}</text>
+                <title>{`${fullName(row.person)} · ${event.description || event.label}`}</title>
+              </g>
+            )) : (
+              <text className="ancestor-timeline-unknown" x={row.labelX + 8} y={row.y + 4}>
+                No dated events
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+function TimelineYearAxis({ view, width }) {
+  if (!width || !view.scale) return null;
+  const minVisibleYear = (-view.x / view.scale) / TIMELINE_YEAR_WIDTH;
+  const maxVisibleYear = ((width - view.x) / view.scale) / TIMELINE_YEAR_WIDTH;
+  const desiredStep = 100 / (TIMELINE_YEAR_WIDTH * view.scale);
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, desiredStep)));
+  const step = [1, 2, 5, 10].map((factor) => factor * magnitude)
+    .find((candidate) => candidate >= desiredStep) || 10 * magnitude;
+  const ticks = [];
+  for (let year = Math.ceil(minVisibleYear / step) * step; year <= maxVisibleYear; year += step) {
+    ticks.push(year);
+  }
+
+  return (
+    <div className="ancestor-timeline-axis" aria-hidden="true">
+      {ticks.map((year) => (
+        <span
+          key={year}
+          className={year % 50 === 0 ? "ancestor-timeline-axis__tick ancestor-timeline-axis__tick--major" : "ancestor-timeline-axis__tick"}
+          style={{ left: year * TIMELINE_YEAR_WIDTH * view.scale + view.x }}
+        >
+          {year}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -897,11 +1170,14 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
 
 export default function AncestorWeb() {
   const [people, setPeople] = useState([]);
+  const [marriages, setMarriages] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [aboveGenerations, setAboveGenerations] = useState(3);
   const [belowGenerations, setBelowGenerations] = useState(0);
   const [showSiblings, setShowSiblings] = useState(false);
   const [viewMode, setViewMode] = useState("web");
+  const [timelineYear, setTimelineYear] = useState("");
+  const [timelineCursorYear, setTimelineCursorYear] = useState(new Date().getFullYear());
   const [stylePreset, setStylePreset] = useState("midnight");
   const [detailsId, setDetailsId] = useState("");
   const [focusHistory, setFocusHistory] = useState([]);
@@ -920,7 +1196,10 @@ export default function AncestorWeb() {
     let active = true;
     async function loadPeople() {
       try {
-        const rows = await fetchCsv(`${DATA_BASE}people.csv`);
+        const [rows, marriageRows] = await Promise.all([
+          fetchCsv(`${DATA_BASE}people.csv`),
+          fetchCsv(`${DATA_BASE}marriages.csv`),
+        ]);
         if (!active) return;
         const cleanPeople = rows
           .filter((person) => person.id)
@@ -931,7 +1210,13 @@ export default function AncestorWeb() {
             mother_id: String(person.mother_id || "").trim(),
           }));
         if (!cleanPeople.length) throw new Error("The people register contains no records.");
+        const cleanMarriages = marriageRows.map((marriage) => ({
+          ...marriage,
+          husband: String(marriage.husband || "").trim(),
+          wife: String(marriage.wife || "").trim(),
+        }));
         setPeople(cleanPeople);
+        setMarriages(cleanMarriages);
         setSelectedId(cleanPeople[0].id);
       } catch (error) {
         if (active) setLoadError(`The family register could not be loaded. ${error.message}`);
@@ -962,12 +1247,18 @@ export default function AncestorWeb() {
     () => selectedPerson ? buildFan(selectedPerson, peopleById) : null,
     [selectedPerson, peopleById],
   );
-  const activeLayout = viewMode === "fan" ? fan : web;
+  const timeline = useMemo(
+    () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
+    [selectedPerson, peopleById, marriages],
+  );
+  const activeLayout = viewMode === "fan" ? fan : viewMode === "timeline" ? timeline : web;
   const knownPeople = viewMode === "fan"
     ? fan?.knownAncestors || 0
-    : web
-    ? new Set(web.rows.flat().filter((node) => node.person.id !== selectedId).map((node) => node.person.id)).size
-    : 0;
+    : viewMode === "timeline"
+      ? Math.max(0, (timeline?.peopleCount || 0) - 1)
+      : web
+        ? new Set(web.rows.flat().filter((node) => node.person.id !== selectedId).map((node) => node.person.id)).size
+        : 0;
   const results = useMemo(() => {
     const search = query.trim().toLowerCase();
     if (!search) return [];
@@ -986,9 +1277,23 @@ export default function AncestorWeb() {
     return () => document.removeEventListener("keydown", closeDetails);
   }, [detailsPerson]);
 
+  useEffect(() => {
+    if (!timeline) return;
+    setTimelineYear(String(timeline.focusYear));
+    setTimelineCursorYear(timeline.focusYear);
+  }, [timeline]);
+
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
     if (!container || !activeLayout) return;
+    if (viewMode === "timeline") {
+      setView({
+        scale: TIMELINE_INITIAL_SCALE,
+        x: container.clientWidth / 2 - timeline.focusX * TIMELINE_INITIAL_SCALE,
+        y: container.clientHeight / 2 - timeline.focusY * TIMELINE_INITIAL_SCALE,
+      });
+      return;
+    }
     const fanFocusRadius = viewMode === "fan" && !showAll
       ? FAN_CENTER_RADIUS + Math.min(fan.maxDepth, 8) * (FAN_RING_WIDTH + FAN_RING_GAP) + NODE_WIDTH / 2 + 20
       : null;
@@ -1004,7 +1309,7 @@ export default function AncestorWeb() {
       x: container.clientWidth / 2 - (activeLayout.width / 2) * scale,
       y: container.clientHeight / 2 - (activeLayout.height / 2) * scale,
     });
-  }, [activeLayout, fan, viewMode]);
+  }, [activeLayout, fan, timeline, viewMode]);
 
   useEffect(() => {
     fitView();
@@ -1050,9 +1355,21 @@ export default function AncestorWeb() {
     setDragging(false);
   }
 
+  function jumpToTimelineYear(event) {
+    event.preventDefault();
+    const year = Number(timelineYear);
+    const container = containerRef.current;
+    if (!timeline || !container || !Number.isInteger(year) || year < timeline.minYear || year > timeline.maxYear) return;
+    setTimelineCursorYear(year);
+    setView((current) => ({
+      ...current,
+      x: container.clientWidth / 2 - year * TIMELINE_YEAR_WIDTH * current.scale,
+    }));
+  }
+
   function onPointerDown(event) {
     if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest(".ancestor-zoom, .ancestor-person-panel")) return;
-    if (event.target.closest(".ancestor-boundary-arrow")) return;
+    if (event.target.closest(".ancestor-boundary-arrow, .ancestor-timeline-event")) return;
     const pointers = pointersRef.current;
     if (pointers.size >= 2) return;
     const onPerson = event.target.closest(".ancestor-node, .ancestor-fan-sector");
@@ -1207,7 +1524,10 @@ export default function AncestorWeb() {
         </div>
       </header>
 
-      <section className="ancestor-toolbar" aria-label="Ancestor web controls">
+      <section
+        className="ancestor-toolbar"
+        aria-label={viewMode === "timeline" ? "Family timeline controls" : "Ancestor web controls"}
+      >
         <div className="ancestor-picker" ref={searchRef}>
           <label htmlFor="person-search">CENTER YOUR WEB ON</label>
           <div className="ancestor-search">
@@ -1278,13 +1598,28 @@ export default function AncestorWeb() {
                 <span>Show siblings only</span>
               </label>
             </div>
-          ) : (
+          ) : viewMode === "fan" ? (
             <div className="ancestor-depth">
               <div>
                 <label>ANCESTRY DEPTH</label>
                 <p>All recorded generations</p>
               </div>
             </div>
+          ) : (
+            <form className="ancestor-timeline-year-control" onSubmit={jumpToTimelineYear}>
+              <label htmlFor="timeline-year">GO TO YEAR</label>
+              <input
+                id="timeline-year"
+                type="number"
+                min={timeline?.minYear}
+                max={timeline?.maxYear}
+                step="1"
+                required
+                value={timelineYear}
+                onChange={(event) => setTimelineYear(event.target.value)}
+              />
+              <button type="submit"><Search size={14} /> Go</button>
+            </form>
           )}
           <div className="ancestor-toolbar-actions">
             <div className="ancestor-view-control">
@@ -1292,6 +1627,7 @@ export default function AncestorWeb() {
               <div className="ancestor-view-options" role="group" aria-label="Ancestor chart view">
                 <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
                 <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
+                <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
               </div>
             </div>
             <button
@@ -1319,7 +1655,9 @@ export default function AncestorWeb() {
             <span className="ancestor-count-divider">·</span>
             {viewMode === "fan"
               ? `${fan.maxDepth} generations back`
-              : `${aboveGenerations} up · ${belowGenerations} down`}
+              : viewMode === "timeline"
+                ? `${timeline.minYear}–${timeline.maxYear}`
+                : `${aboveGenerations} up · ${belowGenerations} down`}
           </span>
         )}
       </section>
@@ -1346,7 +1684,11 @@ export default function AncestorWeb() {
               width="100%"
               height="100%"
               role="img"
-              aria-label={`${viewMode === "fan" ? "Ancestor fan chart" : "Ancestor graph"} for ${fullName(selectedPerson)}`}
+              aria-label={`${viewMode === "fan"
+                ? "Ancestor fan chart"
+                : viewMode === "timeline"
+                  ? "Family life timeline"
+                  : "Ancestor graph"} for ${fullName(selectedPerson)}`}
             >
               <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
                 {viewMode === "web" ? (
@@ -1398,6 +1740,12 @@ export default function AncestorWeb() {
                       />
                     ))}
                   </>
+                ) : viewMode === "timeline" ? (
+                  <TimelineChart
+                    chart={timeline}
+                    selectedYear={timelineCursorYear}
+                    onOpen={openPersonDetails}
+                  />
                 ) : (
                   <>
                     <FanChart chart={fan} scale={view.scale} onOpen={openPersonDetails} />
@@ -1410,9 +1758,19 @@ export default function AncestorWeb() {
                 )}
               </g>
             </svg>
+            {viewMode === "timeline" && (
+              <TimelineYearAxis
+                view={view}
+                width={containerRef.current?.clientWidth || 0}
+              />
+            )}
             <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
-              {viewMode === "fan" ? "Each ring is a generation" : "Parents above · children below"}
+              {viewMode === "fan"
+                ? "Each ring is a generation"
+                : viewMode === "timeline"
+                  ? "Birth, marriage & death by year"
+                  : "Parents above · children below"}
               <span>·</span> Click a person for details
             </div>
             <div className="ancestor-zoom" aria-label="Zoom controls">
@@ -1421,7 +1779,11 @@ export default function AncestorWeb() {
               <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
               <button
                 type="button"
-                aria-label={viewMode === "fan" ? "Fit all ancestors to view" : "Fit ancestor web to view"}
+                aria-label={viewMode === "fan"
+                  ? "Fit all ancestors to view"
+                  : viewMode === "timeline"
+                    ? "Center on focused person"
+                    : "Fit ancestor web to view"}
                 onClick={() => fitView(true)}
               >
                 <ArrowDownLeft size={16} />
@@ -1441,7 +1803,15 @@ export default function AncestorWeb() {
         )}
       </section>
       <footer className="ancestor-footer">
-        <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
+        {viewMode === "timeline" ? (
+          <>
+            <span><i className="ancestor-legend-dot ancestor-legend-dot--birth" /> Birth</span>
+            <span><i className="ancestor-legend-dot ancestor-legend-dot--marriage" /> Marriage</span>
+            <span><i className="ancestor-legend-dot ancestor-legend-dot--death" /> Death</span>
+          </>
+        ) : (
+          <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
+        )}
         <span className="ancestor-footer-tip">Drag to move <b>·</b> Scroll to zoom</span>
       </footer>
     </main>
