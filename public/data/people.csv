@@ -706,7 +706,7 @@ id,first_name,middle_name,last_name,married_name,suffix,birth_year,birth_month,b
 706,BERNARD,,SAXONY,,,995,,,,,,,M,1059,6,29,,DUKE,
 707,GERBERGA,,GLEIBERG,SCHWEINFURT,,970,,,,709,710,,F,1036,,,,,
 708,HENRY,,SCHWEINFURT,,,970,,,,,,,M,1017,9,18,,MARGRAVE,
-709,IRMTRUD,,AV ALGAU,WETTERAU,,957,,,,711,712,,F,1020,,,,,
+709,IRMTRUD,,AV ALGAU,WETTERAU,,957,,,,,,,F,1020,,,,,
 710,HERBERT,,WETTERAU,,,930,,,,,,,M,992,,,,,
 711,DOMENIC,,FRUCI,,,,,,11,,,,M,,,,,,WWI
 712,ANNA,,GIORDANO,FRUCI,,,,,11,,,,F,,,,,,
