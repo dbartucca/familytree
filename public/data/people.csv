@@ -38,7 +38,7 @@ id,first_name,middle_name,last_name,married_name,suffix,birth_year,birth_month,b
 38,CHARLOTTE,MAUREEN,NELSON,,,2017,9,22,33,36,37,,F,,,,,,
 39,SAMUEL,ARTHUR,NELSON,,,2019,5,17,33,36,37,,M,,,,,,
 40,KRISTIN,MOLLOY,REYNOLDS,,,1984,12,22,6,6,7,,F,,,,,,
-41,DELIA,FRANCES,FRUCI,BARTUCCA,,1934,2,16,194,,,,F,,,,,,
+41,DELIA,FRANCES,FRUCI,BARTUCCA,,1934,2,16,194,712,711,,F,,,,,,
 42,FRANK,,BARTUCCA,,,1932,4,12,9,80,79,,M ,1995,9,21,130,,US ARMY
 43,FRANCIS,MICHAEL,BARTUCCA,,,1957,7,11,3,41,42,,M,,,,,,
 44,LAURIE,,JAEGERS,,,,,,198,,,,F,,,,,,
@@ -708,5 +708,5 @@ id,first_name,middle_name,last_name,married_name,suffix,birth_year,birth_month,b
 708,HENRY,,SCHWEINFURT,,,970,,,,,,,M,1017,9,18,,MARGRAVE,
 709,IRMTRUD,,AV ALGAU,WETTERAU,,957,,,,711,712,,F,1020,,,,,
 710,HERBERT,,WETTERAU,,,930,,,,,,,M,992,,,,,
-711,DOMENIC,,FRUCI,,,,,,,,,,M,,,,,,WWI
-712,ANNA,,GIORDANO,FRUCI,,,,,,,,,F,,,,,,
+711,DOMENIC,,FRUCI,,,,,,11,,,,M,,,,,,WWI
+712,ANNA,,GIORDANO,FRUCI,,,,,11,,,,F,,,,,,
