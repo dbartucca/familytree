@@ -5,6 +5,7 @@ import "./ancestor-web.css";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
 const PHOTOS_BASE = `${import.meta.env.BASE_URL}photos/`;
+const DATA_VERSION = import.meta.env.VITE_DATA_VERSION || Date.now().toString(36);
 const NODE_WIDTH = 154;
 const NODE_HEIGHT = 84;
 const COLUMN_GAP = 174;
@@ -43,10 +44,13 @@ const STYLE_PRESETS = [
 ];
 
 function fetchCsv(url) {
+  const versionedUrl = new URL(url, window.location.href);
+  versionedUrl.searchParams.set("v", DATA_VERSION);
   return new Promise((resolve, reject) => {
-    Papa.parse(url, {
+    Papa.parse(versionedUrl.toString(), {
       download: true,
       header: true,
+      newline: "\n",
       skipEmptyLines: true,
       transformHeader: (header) => header.replace(/^\uFEFF/, "").trim(),
       complete: (result) => resolve(result.data),
