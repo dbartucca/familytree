@@ -42,6 +42,34 @@ const STYLE_PRESETS = [
   { id: "lavender", label: "Lavender" },
   { id: "sunset", label: "Sunset" },
 ];
+const WIKIPEDIA_FACT_LABELS = new Set([
+  "born",
+  "died",
+  "date of birth",
+  "date of death",
+  "place of birth",
+  "place of death",
+  "birth place",
+  "death place",
+  "occupation",
+  "occupations",
+  "occupation s",
+  "known for",
+  "spouse",
+  "spouses",
+  "spouse s",
+  "children",
+  "nationality",
+  "education",
+  "years active",
+  "notable works",
+  "political party",
+  "military service",
+  "allegiance",
+  "cause of death",
+  "resting place",
+]);
+const wikipediaArticleCache = new Map();
 
 function fetchCsv(url) {
   const versionedUrl = new URL(url, window.location.href);
@@ -57,6 +85,94 @@ function fetchCsv(url) {
       error: (error) => reject(error),
     });
   });
+}
+
+function getWikipediaPage(link) {
+  const url = new URL(String(link || "").trim());
+  if (url.protocol !== "https:" || !/^[a-z0-9-]+\.wikipedia\.org$/i.test(url.hostname)) {
+    throw new Error("This is not a supported Wikipedia article link.");
+  }
+  const match = url.pathname.match(/^\/wiki\/(.+)$/);
+  if (!match) throw new Error("The Wikipedia link does not point to an article.");
+  const title = match[1].split("/").map((part) => decodeURIComponent(part).replace(/_/g, " ")).join("/");
+  if (!title.trim()) throw new Error("The Wikipedia link does not include an article title.");
+  return {
+    articleUrl: `https://${url.hostname}/wiki/${match[1]}`,
+    host: url.hostname,
+    title,
+    encodedTitle: title.split("/").map(encodeURIComponent).join("/"),
+  };
+}
+
+async function fetchWikipediaSummary(page) {
+  const response = await fetch(`https://${page.host}/api/rest_v1/page/summary/${page.encodedTitle}`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error(`Wikipedia summary request failed (${response.status}).`);
+  const result = await response.json();
+  return {
+    title: result.title || page.title.replace(/_/g, " "),
+    description: result.description || "",
+    extract: result.extract || "",
+  };
+}
+
+async function fetchWikipediaInfobox(page) {
+  const params = new URLSearchParams({
+    action: "parse",
+    page: page.title,
+    prop: "text",
+    format: "json",
+    origin: "*",
+    redirects: "1",
+  });
+  const response = await fetch(`https://${page.host}/w/api.php?${params}`);
+  if (!response.ok) throw new Error(`Wikipedia article request failed (${response.status}).`);
+  const result = await response.json();
+  if (result.error) throw new Error(result.error.info || "Wikipedia could not parse this article.");
+  const html = result.parse?.text?.["*"];
+  if (!html) throw new Error("Wikipedia did not return article content.");
+
+  const document = new DOMParser().parseFromString(html, "text/html");
+  const infobox = document.querySelector("table.infobox");
+  const rows = [...(infobox?.querySelectorAll("tr") || [])].flatMap((row) => {
+    const label = row.querySelector("th");
+    const value = row.querySelector("td");
+    if (!label || !value) return [];
+    label.querySelectorAll(".mw-editsection").forEach((element) => element.remove());
+    value.querySelectorAll("sup.reference, .noprint, .mw-editsection").forEach((element) => element.remove());
+    const text = value.textContent.replace(/\s+/g, " ").trim();
+    const rowLabel = label.textContent.replace(/\s+/g, " ").trim();
+    return text && rowLabel ? [{ label: rowLabel, value: text }] : [];
+  });
+  return rows;
+}
+
+function fetchWikipediaArticle(link) {
+  const page = getWikipediaPage(link);
+  const cached = wikipediaArticleCache.get(page.articleUrl);
+  if (cached) return cached;
+
+  const request = Promise.allSettled([
+    fetchWikipediaSummary(page),
+    fetchWikipediaInfobox(page),
+  ]).then(([summaryResult, infoboxResult]) => ({
+    articleUrl: page.articleUrl,
+    summary: summaryResult.status === "fulfilled" ? summaryResult.value : null,
+    summaryError: summaryResult.status === "rejected" ? summaryResult.reason.message : "",
+    infobox: infoboxResult.status === "fulfilled" ? infoboxResult.value : [],
+    infoboxError: infoboxResult.status === "rejected" ? infoboxResult.reason.message : "",
+  }));
+  wikipediaArticleCache.set(page.articleUrl, request);
+  return request;
+}
+
+function normalizeWikipediaLabel(label) {
+  return label.normalize("NFKD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 function cleanName(value) {
@@ -1113,6 +1229,128 @@ function PersonCard({ node, isRoot, onOpen }) {
   );
 }
 
+function WikipediaPersonSection({ person }) {
+  const [tab, setTab] = useState("summary");
+  const [article, setArticle] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setArticle(null);
+    setLoading(true);
+    setError("");
+    fetchWikipediaArticle(person.wikipedia)
+      .then((result) => {
+        if (active) setArticle(result);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || "Wikipedia content could not be loaded.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [person.id, person.wikipedia]);
+
+  let page;
+  try {
+    page = getWikipediaPage(person.wikipedia);
+  } catch {
+    page = null;
+  }
+  const facts = article?.infobox.filter((row) => WIKIPEDIA_FACT_LABELS.has(normalizeWikipediaLabel(row.label))) || [];
+
+  return (
+    <section className="ancestor-person-panel__section ancestor-wikipedia" aria-label="Wikipedia information">
+      <h3>Wikipedia</h3>
+      <div className="ancestor-wikipedia__tabs" role="tablist" aria-label="Wikipedia information format">
+        {[
+          ["summary", "Summary"],
+          ["facts", "Facts"],
+          ["infobox", "Infobox"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            id={`wikipedia-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls="wikipedia-panel"
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              const nextIndex = (["summary", "facts", "infobox"].indexOf(id)
+                + (event.key === "ArrowRight" ? 1 : 2)) % 3;
+              const nextTab = ["summary", "facts", "infobox"][nextIndex];
+              setTab(nextTab);
+              document.getElementById(`wikipedia-tab-${nextTab}`)?.focus();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        className="ancestor-wikipedia__content"
+        id="wikipedia-panel"
+        role="tabpanel"
+        aria-labelledby={`wikipedia-tab-${tab}`}
+        tabIndex={0}
+        aria-live="polite"
+      >
+        {loading ? (
+          <p>Loading Wikipedia information…</p>
+        ) : error ? (
+          <p role="status">{error}</p>
+        ) : tab === "summary" ? (
+          article?.summary?.extract ? (
+            <>
+              {article.summary.description && <p className="ancestor-wikipedia__description">{article.summary.description}</p>}
+              <p>{article.summary.extract}</p>
+            </>
+          ) : (
+            <p>{article?.summaryError || "No summary is available for this article."}</p>
+          )
+        ) : tab === "facts" ? (
+          facts.length ? (
+            <dl className="ancestor-wikipedia__facts">
+              {facts.map(({ label, value }) => (
+                <div key={`${label}-${value}`}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p>{article?.infoboxError || "No selected facts were found in this article’s infobox."}</p>
+          )
+        ) : article?.infobox.length ? (
+          <dl className="ancestor-wikipedia__facts">
+            {article.infobox.map(({ label, value }, index) => (
+              <div key={`${label}-${index}`}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          <p>{article?.infoboxError || "This article does not have an infobox."}</p>
+        )}
+      </div>
+      {page && (
+        <p className="ancestor-wikipedia__attribution">
+          <a href={page.articleUrl} target="_blank" rel="noreferrer">Wikipedia contributors</a>
+          {" · "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a>
+        </p>
+      )}
+    </section>
+  );
+}
+
 function BoundaryArrow({ node, direction, onCenter }) {
   const isUp = direction === "up";
   const personName = fullName(node.person);
@@ -1694,6 +1932,7 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
           <p>{person.description}</p>
         </section>
       )}
+      {String(person.wikipedia || "").trim() && <WikipediaPersonSection person={person} />}
       {parents.length > 0 && (
         <section className="ancestor-person-panel__section">
           <h3>Parents</h3>
@@ -1818,6 +2057,7 @@ export default function AncestorWeb() {
             id: String(person.id).trim(),
             father_id: String(person.father_id || "").trim(),
             mother_id: String(person.mother_id || "").trim(),
+            wikipedia: String(person.wikipedia || "").trim(),
           }));
         if (!cleanPeople.length) throw new Error("The people register contains no records.");
         const cleanMarriages = marriageRows.map((marriage) => ({
