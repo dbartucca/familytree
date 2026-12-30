@@ -296,18 +296,10 @@ button, input { font: inherit; }
 .ancestor-person-panel__facts dd { margin: 0; color: var(--ink); font: 12px var(--font-display); overflow-wrap: anywhere; }
 .ancestor-person-panel__section h3 { margin: 0 0 8px; color: var(--brass); font: 500 9px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; }
 .ancestor-person-panel__section > p { margin: 0; color: var(--panel-text); font: 13px/1.6 var(--font-display); white-space: pre-wrap; overflow-wrap: anywhere; }
-.ancestor-wikipedia__tabs { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--page); }
-.ancestor-wikipedia__tabs button { flex: 1 1 0; min-width: 0; padding: 7px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: 11px var(--font-ui); cursor: pointer; }
-.ancestor-wikipedia__tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(37, 43, 59, .12); }
-.ancestor-wikipedia__tabs button:focus-visible { outline: 2px solid var(--brass); outline-offset: 1px; }
 .ancestor-wikipedia__content { max-height: 260px; overflow-y: auto; margin-top: 10px; }
 .ancestor-wikipedia__content > p { margin: 0; color: var(--panel-text); font: 12px/1.55 var(--font-display); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ancestor-wikipedia__content > p + p { margin-top: 7px; }
 .ancestor-wikipedia__description { color: var(--muted) !important; font: 10px/1.4 var(--font-mono) !important; }
-.ancestor-wikipedia__facts { display: grid; gap: 0; margin: 0; }
-.ancestor-wikipedia__facts > div { display: grid; grid-template-columns: minmax(75px, 38%) minmax(0, 1fr); gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
-.ancestor-wikipedia__facts dt { color: var(--muted); font: 10px/1.45 var(--font-ui); overflow-wrap: anywhere; }
-.ancestor-wikipedia__facts dd { margin: 0; color: var(--panel-text); font: 11px/1.5 var(--font-display); overflow-wrap: anywhere; }
 .ancestor-wikipedia__attribution { margin: 8px 0 0; color: var(--muted); font: 10px var(--font-ui); }
 .ancestor-wikipedia__attribution a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .ancestor-person-panel__parents { display: grid; gap: 6px; }

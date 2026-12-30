@@ -42,33 +42,6 @@ const STYLE_PRESETS = [
   { id: "lavender", label: "Lavender" },
   { id: "sunset", label: "Sunset" },
 ];
-const WIKIPEDIA_FACT_LABELS = new Set([
-  "born",
-  "died",
-  "date of birth",
-  "date of death",
-  "place of birth",
-  "place of death",
-  "birth place",
-  "death place",
-  "occupation",
-  "occupations",
-  "occupation s",
-  "known for",
-  "spouse",
-  "spouses",
-  "spouse s",
-  "children",
-  "nationality",
-  "education",
-  "years active",
-  "notable works",
-  "political party",
-  "military service",
-  "allegiance",
-  "cause of death",
-  "resting place",
-]);
 const wikipediaArticleCache = new Map();
 
 function fetchCsv(url) {
@@ -117,62 +90,17 @@ async function fetchWikipediaSummary(page) {
   };
 }
 
-async function fetchWikipediaInfobox(page) {
-  const params = new URLSearchParams({
-    action: "parse",
-    page: page.title,
-    prop: "text",
-    format: "json",
-    origin: "*",
-    redirects: "1",
-  });
-  const response = await fetch(`https://${page.host}/w/api.php?${params}`);
-  if (!response.ok) throw new Error(`Wikipedia article request failed (${response.status}).`);
-  const result = await response.json();
-  if (result.error) throw new Error(result.error.info || "Wikipedia could not parse this article.");
-  const html = result.parse?.text?.["*"];
-  if (!html) throw new Error("Wikipedia did not return article content.");
-
-  const document = new DOMParser().parseFromString(html, "text/html");
-  const infobox = document.querySelector("table.infobox");
-  const rows = [...(infobox?.querySelectorAll("tr") || [])].flatMap((row) => {
-    const label = row.querySelector("th");
-    const value = row.querySelector("td");
-    if (!label || !value) return [];
-    label.querySelectorAll(".mw-editsection").forEach((element) => element.remove());
-    value.querySelectorAll("sup.reference, .noprint, .mw-editsection").forEach((element) => element.remove());
-    const text = value.textContent.replace(/\s+/g, " ").trim();
-    const rowLabel = label.textContent.replace(/\s+/g, " ").trim();
-    return text && rowLabel ? [{ label: rowLabel, value: text }] : [];
-  });
-  return rows;
-}
-
 function fetchWikipediaArticle(link) {
   const page = getWikipediaPage(link);
   const cached = wikipediaArticleCache.get(page.articleUrl);
   if (cached) return cached;
 
-  const request = Promise.allSettled([
-    fetchWikipediaSummary(page),
-    fetchWikipediaInfobox(page),
-  ]).then(([summaryResult, infoboxResult]) => ({
-    articleUrl: page.articleUrl,
-    summary: summaryResult.status === "fulfilled" ? summaryResult.value : null,
-    summaryError: summaryResult.status === "rejected" ? summaryResult.reason.message : "",
-    infobox: infoboxResult.status === "fulfilled" ? infoboxResult.value : [],
-    infoboxError: infoboxResult.status === "rejected" ? infoboxResult.reason.message : "",
-  }));
+  const request = fetchWikipediaSummary(page).then(
+    (summary) => ({ articleUrl: page.articleUrl, summary, summaryError: "" }),
+    (error) => ({ articleUrl: page.articleUrl, summary: null, summaryError: error.message }),
+  );
   wikipediaArticleCache.set(page.articleUrl, request);
   return request;
-}
-
-function normalizeWikipediaLabel(label) {
-  return label.normalize("NFKD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
 }
 
 function cleanName(value) {
@@ -1230,7 +1158,6 @@ function PersonCard({ node, isRoot, onOpen }) {
 }
 
 function WikipediaPersonSection({ person }) {
-  const [tab, setTab] = useState("summary");
   const [article, setArticle] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1259,85 +1186,25 @@ function WikipediaPersonSection({ person }) {
   } catch {
     page = null;
   }
-  const facts = article?.infobox.filter((row) => WIKIPEDIA_FACT_LABELS.has(normalizeWikipediaLabel(row.label))) || [];
 
   return (
     <section className="ancestor-person-panel__section ancestor-wikipedia" aria-label="Wikipedia information">
       <h3>Wikipedia</h3>
-      <div className="ancestor-wikipedia__tabs" role="tablist" aria-label="Wikipedia information format">
-        {[
-          ["summary", "Summary"],
-          ["facts", "Facts"],
-          ["infobox", "Infobox"],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            id={`wikipedia-tab-${id}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            aria-controls="wikipedia-panel"
-            tabIndex={tab === id ? 0 : -1}
-            onClick={() => setTab(id)}
-            onKeyDown={(event) => {
-              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-              event.preventDefault();
-              const nextIndex = (["summary", "facts", "infobox"].indexOf(id)
-                + (event.key === "ArrowRight" ? 1 : 2)) % 3;
-              const nextTab = ["summary", "facts", "infobox"][nextIndex];
-              setTab(nextTab);
-              document.getElementById(`wikipedia-tab-${nextTab}`)?.focus();
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
       <div
         className="ancestor-wikipedia__content"
-        id="wikipedia-panel"
-        role="tabpanel"
-        aria-labelledby={`wikipedia-tab-${tab}`}
-        tabIndex={0}
         aria-live="polite"
       >
         {loading ? (
           <p>Loading Wikipedia information…</p>
         ) : error ? (
           <p role="status">{error}</p>
-        ) : tab === "summary" ? (
-          article?.summary?.extract ? (
-            <>
-              {article.summary.description && <p className="ancestor-wikipedia__description">{article.summary.description}</p>}
-              <p>{article.summary.extract}</p>
-            </>
-          ) : (
-            <p>{article?.summaryError || "No summary is available for this article."}</p>
-          )
-        ) : tab === "facts" ? (
-          facts.length ? (
-            <dl className="ancestor-wikipedia__facts">
-              {facts.map(({ label, value }) => (
-                <div key={`${label}-${value}`}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p>{article?.infoboxError || "No selected facts were found in this article’s infobox."}</p>
-          )
-        ) : article?.infobox.length ? (
-          <dl className="ancestor-wikipedia__facts">
-            {article.infobox.map(({ label, value }, index) => (
-              <div key={`${label}-${index}`}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+        ) : article?.summary?.extract ? (
+          <>
+            {article.summary.description && <p className="ancestor-wikipedia__description">{article.summary.description}</p>}
+            <p>{article.summary.extract}</p>
+          </>
         ) : (
-          <p>{article?.infoboxError || "This article does not have an infobox."}</p>
+          <p>{article?.summaryError || "No summary is available for this article."}</p>
         )}
       </div>
       {page && (
@@ -1866,7 +1733,7 @@ function FanChart({ chart, scale, onOpen }) {
   });
 }
 
-function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
+function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, onOpen }) {
   const [photoExtension, setPhotoExtension] = useState("jpg");
   const [hasPhoto, setHasPhoto] = useState(true);
   const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photoExtension}`;
@@ -1889,6 +1756,21 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
       || (person.mother_id && candidate.mother_id === person.mother_id)
     ))
     .sort(birthOrder);
+  const spouseById = new Map();
+  marriages.forEach((marriage) => {
+    const spouseId = marriage.husband === person.id
+      ? marriage.wife
+      : marriage.wife === person.id
+        ? marriage.husband
+        : "";
+    if (!spouseId || spouseId === person.id || !peopleById.has(spouseId)) return;
+    if (!spouseById.has(spouseId)) spouseById.set(spouseId, []);
+    const date = formatPersonDate(marriage, "marriage");
+    if (date !== "Unknown" && !spouseById.get(spouseId).includes(date)) spouseById.get(spouseId).push(date);
+  });
+  const spouses = [...spouseById.entries()]
+    .map(([id, dates]) => ({ person: peopleById.get(id), dates }))
+    .sort((a, b) => birthOrder(a.person, b.person));
 
   function onPhotoError() {
     if (photoExtension === "jpg") setPhotoExtension("png");
@@ -1933,6 +1815,19 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
         </section>
       )}
       {String(person.wikipedia || "").trim() && <WikipediaPersonSection person={person} />}
+      {spouses.length > 0 && (
+        <section className="ancestor-person-panel__section">
+          <h3>Spouse{spouses.length === 1 ? "" : "s"}</h3>
+          <div className="ancestor-person-panel__parents">
+            {spouses.map(({ person: spouse, dates }) => (
+              <button type="button" key={spouse.id} onClick={() => onOpen(spouse)}>
+                <strong>{fullName(spouse)}</strong>
+                <span>{dates.length ? dates.join(" · ") : lifeDates(spouse)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {parents.length > 0 && (
         <section className="ancestor-person-panel__section">
           <h3>Parents</h3>
@@ -2794,6 +2689,7 @@ export default function AncestorWeb() {
                 key={detailsPerson.id}
                 person={detailsPerson}
                 peopleById={peopleById}
+                marriages={marriages}
                 onClose={() => setDetailsId("")}
                 onCenter={centerPerson}
                 onOpen={openPersonDetails}
