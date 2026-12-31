@@ -5,6 +5,7 @@ import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives, collectWikipediaRelatives } from "./mosaic.js";
 import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
+import { buildSurnameRiver } from "./surname-river.js";
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -1250,6 +1251,74 @@ function FamousRelatives({ people, focusId, onOpen }) {
   );
 }
 
+function SurnameRiver({ river, onOpen }) {
+  const [selected, setSelected] = useState(null);
+  const columnWidth = 210;
+  const nodeWidth = 146;
+  const rowHeight = 58;
+  const top = 50;
+  const height = top + Math.max(...river.groups.map((groups) => groups.length)) * rowHeight + 20;
+  const width = Math.max(columnWidth, river.groups.length * columnWidth);
+  const colors = ["#b16e59", "#49857c", "#aa7f36", "#6684ae", "#a46a91", "#748d57", "#b77445"];
+  const colorFor = (key) => {
+    let hash = 0;
+    for (const char of key) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+    return colors[hash % colors.length];
+  };
+  const position = (depth, key) => {
+    const index = river.groups[depth].findIndex((group) => group.key === key);
+    return { x: depth * columnWidth + 16, y: top + index * rowHeight };
+  };
+  return (
+    <div className="surname-river" tabIndex={0} aria-label="Surname river">
+      <header className="surname-river__header">
+        <h2>Surname River</h2>
+        <p>Birth surnames flow from the focus toward earlier generations. Select a surname to see the people in that generation.</p>
+        <p>Each person appears in their closest generation; ribbons show recorded parent links between adjacent generations. Unknown surnames are grouped together.</p>
+      </header>
+      {selected && <section className="surname-river__selection" aria-label="Selected surname">
+        <div>
+          <strong>{cleanName(selected.group.name)} · {selected.depth === 0 ? "Focus" : `Generation ${selected.depth}`}</strong>
+          <button type="button" onClick={() => setSelected(null)} aria-label="Close selected surname"><X size={16} /></button>
+        </div>
+        <div className="surname-river__people">
+          {selected.group.people.map((person) => <button key={person.id} type="button" onClick={() => onOpen(person)}>{fullName(person)} <span>{lifeDates(person)}</span></button>)}
+        </div>
+      </section>}
+      <div className="surname-river__chart" style={{ width, height }}>
+        <svg width={width} height={height} aria-hidden="true">
+          {river.links.map((link) => {
+            const from = position(link.depth, link.from);
+            const to = position(link.depth + 1, link.to);
+            const startX = from.x + nodeWidth;
+            const endX = to.x;
+            const middle = (startX + endX) / 2;
+            return <path key={JSON.stringify([link.depth, link.from, link.to])}
+              d={`M ${startX} ${from.y + 21} C ${middle} ${from.y + 21}, ${middle} ${to.y + 21}, ${endX} ${to.y + 21}`}
+              stroke={colorFor(link.to)} strokeWidth={Math.min(18, 2 + link.count * 2)} />;
+          })}
+        </svg>
+        {river.groups.map((groups, depth) => (
+          <div key={depth}>
+            <div className="surname-river__generation" style={{ left: depth * columnWidth + 16 }}>
+              {depth === 0 ? "FOCUS" : depth === 1 ? "PARENTS" : `${depth} GENERATIONS BACK`}
+            </div>
+            {groups.map((group) => {
+              const { x, y } = position(depth, group.key);
+              return <button key={group.key} type="button" className="surname-river__node"
+                style={{ left: x, top: y, borderLeftColor: colorFor(group.key) }}
+                aria-pressed={selected?.depth === depth && selected.group.key === group.key}
+                onClick={() => setSelected({ depth, group })}>
+                <strong>{cleanName(group.name)}</strong><span>{group.people.length} {group.people.length === 1 ? "person" : "people"}</span>
+              </button>;
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function WikipediaArticleText({ html, isFocus, biography = false }) {
   const sections = useMemo(() => {
     const document = new DOMParser().parseFromString(html, "text/html");
@@ -2429,7 +2498,11 @@ export default function AncestorWeb() {
     () => selectedPerson && viewMode === "storybook" ? buildStoryParts(selectedPerson, peopleById, marriages) : null,
     [selectedPerson, peopleById, marriages, viewMode],
   );
-  const scrollView = viewMode === "mosaic" || viewMode === "storybook" || viewMode === "famous";
+  const surnameRiver = useMemo(
+    () => selectedPerson && viewMode === "surname-river" ? buildSurnameRiver(selectedPerson, peopleById) : null,
+    [selectedPerson, peopleById, viewMode],
+  );
+  const scrollView = viewMode === "mosaic" || viewMode === "storybook" || viewMode === "famous" || viewMode === "surname-river";
   const timeline = useMemo(
     () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
     [selectedPerson, peopleById, marriages],
@@ -2448,6 +2521,8 @@ export default function AncestorWeb() {
   );
   const activeLayout = viewMode === "storybook"
     ? storybook
+    : viewMode === "surname-river"
+    ? surnameRiver
     : viewMode === "famous"
     ? famous
     : viewMode === "mosaic"
@@ -2462,6 +2537,8 @@ export default function AncestorWeb() {
   const knownPeople = viewMode === "storybook"
     ? storybook ? storybook.immediate.length + [...storybook.ancestors, ...storybook.descendants]
       .reduce((count, generation) => count + generation.people.length, 0) : 0
+    : viewMode === "surname-river"
+    ? (surnameRiver?.peopleCount || 1) - 1
     : viewMode === "famous"
     ? famous?.length || 0
     : viewMode === "mosaic"
@@ -2526,7 +2603,7 @@ export default function AncestorWeb() {
 
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
-    if (!container || !activeLayout || viewMode === "mosaic" || viewMode === "storybook" || viewMode === "famous") return;
+    if (!container || !activeLayout || viewMode === "mosaic" || viewMode === "storybook" || viewMode === "famous" || viewMode === "surname-river") return;
     if (viewMode === "timeline") {
       setView({
         scale: TIMELINE_INITIAL_SCALE,
@@ -2893,6 +2970,10 @@ export default function AncestorWeb() {
             <div className="ancestor-depth">
               <div><label>FAMOUS RELATIVES</label><p>Blood relatives with Wikipedia pages</p></div>
             </div>
+          ) : viewMode === "surname-river" ? (
+            <div className="ancestor-depth">
+              <div><label>SURNAME RIVER</label><p>Birth surnames across ancestral generations</p></div>
+            </div>
           ) : viewMode === "storybook" ? (
             <div className="ancestor-depth">
               <div><label>FAMILY STORYBOOK</label><p>Follow your ancestors through the generations</p></div>
@@ -2935,6 +3016,7 @@ export default function AncestorWeb() {
                 <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
                 <button type="button" aria-pressed={viewMode === "mosaic"} onClick={() => setViewMode("mosaic")}>Mosaic</button>
                 <button type="button" aria-pressed={viewMode === "famous"} onClick={() => setViewMode("famous")}>Famous relatives</button>
+                <button type="button" aria-pressed={viewMode === "surname-river"} onClick={() => setViewMode("surname-river")}>Surname river</button>
                 <button type="button" aria-pressed={viewMode === "storybook"} onClick={() => setViewMode("storybook")}>Storybook</button>
                 <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
                 <button type="button" aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
@@ -2967,7 +3049,7 @@ export default function AncestorWeb() {
                 ? "people with Wikipedia pages"
               : viewMode === "mosaic"
                 ? "relatives with possible artifacts"
-                : viewMode === "fan"
+                : viewMode === "fan" || viewMode === "surname-river"
                 ? "known ancestors"
                 : "known relatives"}
             <span className="ancestor-count-divider">·</span>
@@ -2975,7 +3057,7 @@ export default function AncestorWeb() {
               ? `${map.mappedPlaceCount} locations · ${map.unmappedEventCount} not mapped`
               : viewMode === "mosaic" || viewMode === "famous"
                 ? "all recorded generations"
-                : viewMode === "storybook"
+                : viewMode === "storybook" || viewMode === "surname-river"
                   ? "all recorded generations"
                 : viewMode === "fan"
                 ? `${fan.maxDepth} generations back`
@@ -2989,7 +3071,7 @@ export default function AncestorWeb() {
       <section
         className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson || selectedTimelineEvent || selectedMapCluster ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
-        aria-label={viewMode === "famous" ? "Famous relatives view" : viewMode === "storybook" ? "Interactive family storybook" : viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
+        aria-label={viewMode === "surname-river" ? "Surname river view" : viewMode === "famous" ? "Famous relatives view" : viewMode === "storybook" ? "Interactive family storybook" : viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
         onPointerDown={scrollView ? undefined : onPointerDown}
         onPointerMove={scrollView ? undefined : onPointerMove}
         onPointerUp={scrollView ? undefined : onPointerUp}
@@ -3005,6 +3087,8 @@ export default function AncestorWeb() {
           <>
             {viewMode === "storybook" ? (
               <Storybook key={selectedId} story={storybook} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} />
+            ) : viewMode === "surname-river" ? (
+              <SurnameRiver key={selectedId} river={surnameRiver} onOpen={openPersonDetails} />
             ) : viewMode === "famous" ? (
               <FamousRelatives key={selectedId} people={famous} focusId={selectedId} onOpen={openPersonDetails} />
             ) : viewMode === "mosaic" ? (

@@ -15,6 +15,12 @@ The Famous relatives view shows recorded blood relatives with Wikipedia links,
 including the focused person when they have one. Browse oldest to newest,
 select a name for their person card, or follow the Wikipedia source link.
 
+The Surname River groups recorded birth surnames by ancestral generation and
+connects them using parent links. Select a surname to see its people and open
+their cards. Shared ancestors appear in their closest generation; only links
+between adjacent generations are drawn. Missing birth surnames appear as
+unknown rather than being replaced by married names.
+
 The Storybook view has four parts: the focused person, immediate family
 (recorded spouses, children, and parents), ancestors, and descendants.
 Relatives appear once, with immediate family first and other ancestors and
