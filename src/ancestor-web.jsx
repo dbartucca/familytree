@@ -2565,6 +2565,7 @@ export default function AncestorWeb() {
   const [showSiblings, setShowSiblings] = useState(false);
   const [viewMode, setViewMode] = useState(() => {
     const linkedView = new URLSearchParams(window.location.search).get("view")?.toLowerCase();
+    // "tree" falls through to the default, whose internal id is still "web".
     return VIEW_MODES.includes(linkedView) ? linkedView : "web";
   });
   const [timelineYear, setTimelineYear] = useState("");
@@ -3245,16 +3246,16 @@ export default function AncestorWeb() {
               <div className="ancestor-view-options" role="group" aria-label="Family history view" onClick={(event) => {
                 if (event.target.closest("button")) setMenuOpen(false);
               }}>
-                <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
-                <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
+                <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Tree</button>
                 <button type="button" aria-pressed={viewMode === "mosaic"} onClick={() => setViewMode("mosaic")}>Mosaic</button>
+                <button type="button" aria-pressed={viewMode === "storybook"} onClick={() => setViewMode("storybook")}>Storybook</button>
                 <button type="button" aria-pressed={viewMode === "famous"} onClick={() => setViewMode("famous")}>Famous relatives</button>
+                <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
+                <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
                 <button type="button" aria-pressed={viewMode === "surname-river"} onClick={() => setViewMode("surname-river")}>Surname river</button>
                 <button type="button" aria-pressed={viewMode === "historical-context"} onClick={() => setViewMode("historical-context")}>Historical context</button>
                 <button type="button" aria-pressed={viewMode === "name-origins"} onClick={() => setViewMode("name-origins")}>Name origins</button>
                 <button type="button" aria-pressed={viewMode === "anniversaries"} onClick={() => setViewMode("anniversaries")}>Anniversary spotlight</button>
-                <button type="button" aria-pressed={viewMode === "storybook"} onClick={() => setViewMode("storybook")}>Storybook</button>
-                <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
                 <button type="button" aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
               </div>
             </div>
@@ -3484,7 +3485,7 @@ export default function AncestorWeb() {
                     ? "Center on focused person"
                     : viewMode === "map"
                       ? "Fit map to view"
-                      : "Fit ancestor web to view"}
+                      : "Fit tree to view"}
                 onClick={() => fitView(true)}
               >
                 <ArrowDownLeft size={16} />

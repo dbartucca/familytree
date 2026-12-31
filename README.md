@@ -60,6 +60,6 @@ sections.
 ## Links
 
 Add `id` to open the site on a person and `view` to pick the view, for example
-`?view=mosaic&id=4`. The views are `web`, `fan`, `mosaic`, `famous`,
-`surname-river`, `historical-context`, `name-origins`, `anniversaries`,
-`storybook`, `timeline`, and `map`. An unknown view opens the web.
+`?view=mosaic&id=4`. The views are `tree`, `mosaic`, `storybook`, `famous`,
+`timeline`, `fan`, `surname-river`, `historical-context`, `name-origins`,
+`anniversaries`, and `map`. An unknown view opens the tree.
