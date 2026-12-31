@@ -6,8 +6,10 @@ The Mosaic view collects photos and documents for the focused person's recorded
 blood relatives, including cousins, across all generations. Scroll to load more,
 select a name for details, or open an item for a larger view and its source. Local files in
 `public/photos/` or `public/data/photos/` are associated with a person by ID
-(for example `300.jpg`, `300_family.png`, or `300-record.pdf`); Wikipedia
+(for example `300.jpg`, `300.jpeg`, `300_family.png`, or `300-record.pdf`); Wikipedia
 artifacts are loaded as you browse.
+For person portraits, `public/photos/<id>.jpg`, `<id>.png`, and `<id>.jpeg`
+are tried in that order before falling back to Wikipedia.
 The gallery is ordered by birth date (unknown dates last); use **Jump to [name]**
 to go directly to the focused person's artifacts or their place in the gallery.
 Switch between the captioned **Gallery** and a caption-free **Collage**; items
