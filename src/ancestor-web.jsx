@@ -3,6 +3,7 @@ import Papa from "papaparse";
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
+import { buildMosaic, MOSAIC_CARD_HEIGHT, MOSAIC_CARD_WIDTH } from "./mosaic.js";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
 const PHOTOS_BASE = `${import.meta.env.BASE_URL}photos/`;
@@ -1057,6 +1058,45 @@ function usePersonPhoto(person) {
   return { url, pageUrl: current.wikipedia?.pageUrl || "", onError };
 }
 
+function MosaicCard({ node, isRoot, onOpen }) {
+  const { person, x, y } = node;
+  const photo = usePersonPhoto(person);
+  const clipId = `mosaic-photo-${person.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  const initials = [person.first_name, person.last_name || person.married_name]
+    .filter(Boolean).map((part) => part.trim().charAt(0).toUpperCase()).join("") || "?";
+  const label = fullName(person) || "Unknown";
+  return (
+    <g
+      className={`ancestor-mosaic-card${isRoot ? " ancestor-mosaic-card--root" : ""}`}
+      transform={`translate(${x} ${y})`}
+      role="button"
+      tabIndex={0}
+      aria-label={`View details for ${label}`}
+      onClick={() => onOpen(person)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen(person);
+        }
+      }}
+    >
+      <rect className="ancestor-mosaic-card__frame" width={MOSAIC_CARD_WIDTH} height={MOSAIC_CARD_HEIGHT} rx="8" />
+      <defs><clipPath id={clipId}><rect x="6" y="6" width="114" height="106" rx="4" /></clipPath></defs>
+      <rect className="ancestor-mosaic-card__placeholder" x="6" y="6" width="114" height="106" rx="4" />
+      {photo.url ? (
+        <image href={photo.url} x="6" y="6" width="114" height="106" preserveAspectRatio="xMidYMid slice"
+          clipPath={`url(#${clipId})`} onError={photo.onError} />
+      ) : (
+        <text className="ancestor-mosaic-card__initials" x="63" y="69" textAnchor="middle">{initials}</text>
+      )}
+      <text className="ancestor-mosaic-card__name" x="63" y="130" textAnchor="middle">
+        {label.length > 19 ? `${label.slice(0, 18)}…` : label}
+      </text>
+      <text className="ancestor-mosaic-card__dates" x="63" y="148" textAnchor="middle">{lifeDates(person)}</text>
+    </g>
+  );
+}
+
 function PersonCard({ node, isRoot, onOpen }) {
   const person = node.person;
   const label = fullName(person);
@@ -2018,6 +2058,10 @@ export default function AncestorWeb() {
     () => selectedPerson ? buildFan(selectedPerson, peopleById) : null,
     [selectedPerson, peopleById],
   );
+  const mosaic = useMemo(
+    () => selectedPerson && viewMode === "mosaic" ? buildMosaic(selectedPerson, peopleById, aboveGenerations) : null,
+    [selectedPerson, peopleById, aboveGenerations, viewMode],
+  );
   const timeline = useMemo(
     () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
     [selectedPerson, peopleById, marriages],
@@ -2034,14 +2078,18 @@ export default function AncestorWeb() {
     () => viewMode === "map" ? buildMapClusters(mapEvents, locationsById, view.scale) : null,
     [mapEvents, locationsById, view.scale, viewMode],
   );
-  const activeLayout = viewMode === "fan"
+  const activeLayout = viewMode === "mosaic"
+    ? mosaic
+    : viewMode === "fan"
     ? fan
     : viewMode === "timeline"
       ? timeline
       : viewMode === "map"
         ? MAP_LAYOUT
         : web;
-  const knownPeople = viewMode === "fan"
+  const knownPeople = viewMode === "mosaic"
+    ? mosaic?.knownAncestors || 0
+    : viewMode === "fan"
     ? fan?.knownAncestors || 0
     : viewMode === "timeline"
       ? Math.max(0, (timeline?.peopleCount || 0) - 1)
@@ -2460,6 +2508,17 @@ export default function AncestorWeb() {
                 <span>Show siblings only</span>
               </label>
             </div>
+          ) : viewMode === "mosaic" ? (
+            <div className="ancestor-generation-control">
+              <label>ANCESTRY DEPTH</label>
+              <div className="ancestor-depth-options" role="group" aria-label="Generations above">
+                {GENERATION_OPTIONS.map((depth) => (
+                  <button type="button" key={depth} aria-pressed={aboveGenerations === depth} onClick={() => setAboveGenerations(depth)}>
+                    {depth}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : viewMode === "fan" ? (
             <div className="ancestor-depth">
               <div>
@@ -2496,6 +2555,7 @@ export default function AncestorWeb() {
               <div className="ancestor-view-options" role="group" aria-label="Family history view">
                 <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
                 <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
+                <button type="button" aria-pressed={viewMode === "mosaic"} onClick={() => setViewMode("mosaic")}>Mosaic</button>
                 <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
                 <button type="button" aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
               </div>
@@ -2523,13 +2583,15 @@ export default function AncestorWeb() {
           <span className="ancestor-count">
             <strong>{viewMode === "map" ? map.mappedEventCount : knownPeople}</strong> {viewMode === "map"
               ? "mapped events"
-              : viewMode === "fan"
+              : viewMode === "fan" || viewMode === "mosaic"
                 ? "known ancestors"
                 : "known relatives"}
             <span className="ancestor-count-divider">·</span>
             {viewMode === "map"
               ? `${map.mappedPlaceCount} locations · ${map.unmappedEventCount} not mapped`
-              : viewMode === "fan"
+              : viewMode === "mosaic"
+                ? `${aboveGenerations} generations back`
+                : viewMode === "fan"
                 ? `${fan.maxDepth} generations back`
                 : viewMode === "timeline"
                   ? `${timeline.minYear}–Present`
@@ -2541,7 +2603,7 @@ export default function AncestorWeb() {
       <section
         className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson || selectedTimelineEvent || selectedMapCluster ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
-        aria-label={viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
+        aria-label={viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -2560,7 +2622,9 @@ export default function AncestorWeb() {
               width="100%"
               height="100%"
               role="img"
-              aria-label={`${viewMode === "fan"
+              aria-label={`${viewMode === "mosaic"
+                ? "Ancestor mosaic"
+                : viewMode === "fan"
                 ? "Ancestor fan chart"
                 : viewMode === "timeline"
                   ? "Family life timeline"
@@ -2618,6 +2682,17 @@ export default function AncestorWeb() {
                       />
                     ))}
                   </>
+                ) : viewMode === "mosaic" ? (
+                  mosaic.generations.map(({ depth, y, nodes }) => (
+                    <g key={depth}>
+                      <text className="ancestor-generation-label" x="24" y={y + 14}>
+                        {depth === 0 ? "FOCUS" : depth === 1 ? "PARENTS" : `${depth} GENERATIONS BACK`}
+                      </text>
+                      {nodes.map((node) => (
+                        <MosaicCard key={node.person.id} node={node} isRoot={depth === 0} onOpen={openPersonDetails} />
+                      ))}
+                    </g>
+                  ))
                 ) : viewMode === "timeline" ? (
                   <TimelineChart
                     chart={timeline}
@@ -2674,7 +2749,9 @@ export default function AncestorWeb() {
             )}
             <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
-              {viewMode === "fan"
+              {viewMode === "mosaic"
+                ? "Each group is a generation"
+                : viewMode === "fan"
                 ? "Each ring is a generation"
                 : viewMode === "timeline"
                   ? "Birth, marriage & death by year"
@@ -2689,7 +2766,9 @@ export default function AncestorWeb() {
               <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
               <button
                 type="button"
-                aria-label={viewMode === "fan"
+                aria-label={viewMode === "mosaic"
+                  ? "Fit ancestor mosaic to view"
+                  : viewMode === "fan"
                   ? "Fit all ancestors to view"
                   : viewMode === "timeline"
                     ? "Center on focused person"

@@ -227,6 +227,13 @@ button, input { font: inherit; }
 .ancestor-node__detail { fill: var(--brass); font: 8px var(--font-mono); letter-spacing: .08em; }
 .ancestor-node__photo { pointer-events: none; }
 .ancestor-node__photo-frame { fill: none; stroke: var(--node-border); stroke-width: 1; pointer-events: none; }
+.ancestor-mosaic-card { cursor: pointer; outline: none; }
+.ancestor-mosaic-card__frame { fill: var(--node); stroke: var(--node-border); vector-effect: non-scaling-stroke; }
+.ancestor-mosaic-card:hover .ancestor-mosaic-card__frame, .ancestor-mosaic-card:focus-visible .ancestor-mosaic-card__frame, .ancestor-mosaic-card--root .ancestor-mosaic-card__frame { stroke: var(--brass); stroke-width: 2; }
+.ancestor-mosaic-card__placeholder { fill: var(--page); }
+.ancestor-mosaic-card__initials { fill: var(--muted); font: 26px var(--font-display); }
+.ancestor-mosaic-card__name { fill: var(--ink); font: 600 11px var(--font-display); }
+.ancestor-mosaic-card__dates { fill: var(--muted); font: 9px var(--font-mono); }
 .ancestor-node__card { vector-effect: non-scaling-stroke; }
 .ancestor-timeline-axis { position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: 38px; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--canvas); pointer-events: none; }
 .ancestor-timeline-axis__tick { position: absolute; top: 0; display: flex; align-items: flex-end; height: 100%; padding: 0 0 5px 4px; transform: translateX(-50%); border-left: 1px solid var(--line); color: var(--muted); font: 9px var(--font-mono); }
