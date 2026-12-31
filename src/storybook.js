@@ -80,6 +80,13 @@ export function buildStoryParts(root, peopleById, marriages) {
   return { focus: root, immediate: [...immediate.values()], ancestors, descendants: takeUnseen(descendants) };
 }
 
+export function filterStoryGenerations(generations) {
+  return generations.map(({ depth, people }) => ({
+    depth,
+    people: people.filter((person) => person.description?.trim() || person.wikipedia?.trim()),
+  })).filter((generation) => generation.people.length);
+}
+
 export function storyRelationship(depth, gender) {
   if (depth === 0) return "Focused person";
   const normalizedGender = (gender || "").trim().toUpperCase();

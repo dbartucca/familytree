@@ -17,6 +17,9 @@ Relatives appear once, with immediate family first and other ancestors and
 descendants grouped by their closest generation. Scroll through life events,
 locations, portraits, Wikipedia summaries, article sections, and artifacts;
 select a name for their person card.
+Use **Story Available** to show only ancestors and descendants with a family
+record biography or Wikipedia link; the focused person and immediate family
+remain visible.
 Wikipedia sections can be expanded or collapsed. For the focused person,
 References, Sources, Further Reading, External Links, and Footnotes start collapsed;
 other sections start expanded. All sections start collapsed for other people.

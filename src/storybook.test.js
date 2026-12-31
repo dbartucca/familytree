@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { buildStoryGenerations, buildStoryParts, groupArticleSections, storyRelationship } from "./storybook.js";
+import { buildStoryGenerations, buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 
 test("follows both ancestral branches, deduplicating shared ancestors and cycles", () => {
   const people = [
@@ -60,6 +60,18 @@ test("groups shared ancestors and descendants in their closest generations", () 
   assert.deepEqual(story.immediate.map(({ person }) => person.id), ["5", "6", "2", "3"]);
   assert.deepEqual(story.ancestors.map(({ depth, people: group }) => [depth, group.map((p) => p.id)]), [[2, ["4"]]]);
   assert.deepEqual(story.descendants.map(({ depth, people: group }) => [depth, group.map((p) => p.id)]), [[2, ["7"]]]);
+});
+
+test("filters generations by family biography or Wikipedia link without losing later generations", () => {
+  const generations = [
+    { depth: 2, people: [{ id: "1", description: "  " }, { id: "2", wikipedia: " " }] },
+    { depth: 3, people: [{ id: "3", description: " Family biography " }, { id: "4", wikipedia: "https://en.wikipedia.org/wiki/Person" }] },
+    { depth: 4, people: [{ id: "5" }] },
+  ];
+  assert.deepEqual(filterStoryGenerations(generations).map(({ depth, people }) => [depth, people.map((p) => p.id)]), [
+    [3, ["3", "4"]],
+  ]);
+  assert.equal(generations[0].people.length, 2);
 });
 
 test("labels relationships relative to the focused person at any generation", () => {

@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives } from "./mosaic.js";
-import { buildStoryParts, groupArticleSections, storyRelationship } from "./storybook.js";
+import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -1342,6 +1342,9 @@ function StoryChapter({ person, ...props }) {
 }
 
 function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+  const [storyAvailable, setStoryAvailable] = useState(false);
+  const ancestors = storyAvailable ? filterStoryGenerations(story.ancestors) : story.ancestors;
+  const descendants = storyAvailable ? filterStoryGenerations(story.descendants) : story.descendants;
   const chapterProps = { peopleById, locationsById, marriages, onOpen, onOpenArtifact };
   const renderGenerations = (generations, direction) => generations.map(({ depth, people }) => (
     <div key={depth}>
@@ -1358,6 +1361,16 @@ function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpen
           <h2>A Family Story</h2>
           <p>The family of {fullName(story.focus)}</p>
         </header>
+        <div className="storybook-filter">
+          <div className="storybook-filter__choices" role="group" aria-label="Storybook filter">
+            <button type="button" aria-pressed={!storyAvailable} onClick={() => setStoryAvailable(false)}>All</button>
+            <button type="button" aria-pressed={storyAvailable} onClick={() => setStoryAvailable(true)}>Story Available</button>
+          </div>
+          <details className="storybook-filter__info">
+            <summary aria-label="About Story Available">i</summary>
+            <p>Filters to only persons with biographies available from Family Records or Wikipedia.</p>
+          </details>
+        </div>
         <section className="storybook-generation">
           <h2>Part I: {fullName(story.focus)}</h2>
           <StoryChapter person={story.focus} relationship="Focused person" isFocus {...chapterProps} />
@@ -1370,11 +1383,11 @@ function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpen
         </section>
         <section className="storybook-generation">
           <h2>Part III: Ancestors</h2>
-          {story.ancestors.length ? renderGenerations(story.ancestors, "ancestor") : <p className="storybook-chapter__note">No other ancestors are recorded.</p>}
+          {ancestors.length ? renderGenerations(ancestors, "ancestor") : <p className="storybook-chapter__note">{storyAvailable ? "No other ancestors with stories are recorded." : "No other ancestors are recorded."}</p>}
         </section>
         <section className="storybook-generation">
           <h2>Part IV: Descendants</h2>
-          {story.descendants.length ? renderGenerations(story.descendants, "descendant") : <p className="storybook-chapter__note">No other descendants are recorded.</p>}
+          {descendants.length ? renderGenerations(descendants, "descendant") : <p className="storybook-chapter__note">{storyAvailable ? "No other descendants with stories are recorded." : "No other descendants are recorded."}</p>}
         </section>
         <p className="storybook__end">End of the recorded story</p>
       </div>
