@@ -11,13 +11,13 @@ artifacts are loaded as you browse.
 The gallery is ordered by birth date (unknown dates last); use **Jump to [name]**
 to go directly to the focused person's artifacts or their place in the gallery.
 
-The Storybook view follows the focused person's recorded ancestors, grouped by
-generation. Scroll through their life events, locations, portraits, Wikipedia
-summaries, and available artifacts, with each person's relationship to the focus;
+The Storybook view has four parts: the focused person, immediate family
+(recorded spouses, children, and parents), ancestors, and descendants.
+Relatives appear once, with immediate family first and other ancestors and
+descendants grouped by their closest generation. Scroll through life events,
+locations, portraits, Wikipedia summaries, article sections, and artifacts;
 select a name for their person card.
-Shared ancestors appear once, in their closest generation.
-When the focused person has a Wikipedia link, their chapter also displays the
-full article's text and section headings; other chapters retain their summaries.
-Article sections can be expanded or collapsed. References, Sources, Further
-Reading, External Links, and Footnotes start collapsed; other sections start expanded.
+Wikipedia sections can be expanded or collapsed. For the focused person,
+References, Sources, Further Reading, External Links, and Footnotes start collapsed;
+other sections start expanded. All sections start collapsed for other people.
 Contents, Ancestry, and sections containing “family tree” are omitted.

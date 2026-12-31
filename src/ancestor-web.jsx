@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives } from "./mosaic.js";
-import { buildStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
+import { buildStoryParts, groupArticleSections, storyRelationship } from "./storybook.js";
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -1206,7 +1206,7 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   );
 }
 
-function WikipediaArticleText({ html }) {
+function WikipediaArticleText({ html, isFocus }) {
   const sections = useMemo(() => {
     const document = new DOMParser().parseFromString(html, "text/html");
     document.querySelectorAll("script, style, .mw-editsection, .infobox, #toc, .toc, .mw-table-of-contents").forEach((element) => element.remove());
@@ -1221,8 +1221,8 @@ function WikipediaArticleText({ html }) {
       Array.from(element.children).forEach(visit);
     }
     Array.from(document.body.children).forEach(visit);
-    return groupArticleSections(result);
-  }, [html]);
+    return groupArticleSections(result, { collapseAll: !isFocus, skipLead: !isFocus });
+  }, [html, isFocus]);
   function renderSections(items) {
     return items.map((item, index) => (
       item.type === "section"
@@ -1235,15 +1235,15 @@ function WikipediaArticleText({ html }) {
   }
   return (
     <div className="storybook-chapter__article">
-      {sections.length ? renderSections(sections) : <p>No article text is available.</p>}
+      {sections.length ? renderSections(sections) : <p>No article sections are available.</p>}
     </div>
   );
 }
 
-function StoryChapterBody({ person, depth, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+function StoryChapterBody({ person, relationship, isFocus, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
   const photo = usePersonPhoto(person);
   const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, Boolean(person.wikipedia));
-  const article = useWikipediaRequest(fetchWikipediaFullArticle, person.wikipedia, depth === 0 && Boolean(person.wikipedia));
+  const article = useWikipediaRequest(fetchWikipediaFullArticle, person.wikipedia, Boolean(person.wikipedia));
   const events = [];
   const locationName = (id) => {
     const location = locationsById.get(id);
@@ -1260,7 +1260,7 @@ function StoryChapterBody({ person, depth, peopleById, locationsById, marriages,
       <div className="storybook-chapter__intro">
         {photo.url && <img className="storybook-chapter__photo" src={photo.url} alt={`Portrait of ${fullName(person)}`} onError={photo.onError} loading="lazy" />}
         <div>
-          <p className="storybook-chapter__relation">{storyRelationship(depth, person.gender)}</p>
+          <p className="storybook-chapter__relation">{relationship}</p>
           <h3><button type="button" onClick={() => onOpen(person)}>{fullName(person) || "Unknown"}</button></h3>
           <p className="storybook-chapter__dates">{lifeDates(person)}</p>
           {person.description && <p>{person.description}</p>}
@@ -1298,12 +1298,12 @@ function StoryChapterBody({ person, depth, peopleById, locationsById, marriages,
             <p>{summary.data.extract}</p>
             <a href={person.wikipedia} target="_blank" rel="noreferrer">Wikipedia contributors · CC BY-SA</a>
           </div>)}
-      {depth === 0 && person.wikipedia && (
+      {person.wikipedia && (
         <section className="storybook-chapter__full-article">
           <h4>Wikipedia article</h4>
           {article.loading ? <p role="status">Loading full Wikipedia article…</p>
             : article.error ? <p role="status">The full Wikipedia article could not be loaded. <a href={person.wikipedia} target="_blank" rel="noreferrer">Read it on Wikipedia</a>.</p>
-              : <WikipediaArticleText html={article.data} />}
+              : <WikipediaArticleText html={article.data} isFocus={isFocus} />}
           {!article.loading && !article.error && <p className="storybook-chapter__article-source">
             <a href={person.wikipedia} target="_blank" rel="noreferrer">Wikipedia contributors · CC BY-SA</a>
           </p>}
@@ -1341,21 +1341,41 @@ function StoryChapter({ person, ...props }) {
   );
 }
 
-function Storybook({ generations, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+  const chapterProps = { peopleById, locationsById, marriages, onOpen, onOpenArtifact };
+  const renderGenerations = (generations, direction) => generations.map(({ depth, people }) => (
+    <div key={depth}>
+      <h3>{direction === "ancestor" ? `${depth} generations back` : `${depth} generations down`}</h3>
+      {people.map((person) => <StoryChapter key={person.id} person={person}
+        relationship={storyRelationship(direction === "ancestor" ? depth : -depth, person.gender)} {...chapterProps} />)}
+    </div>
+  ));
   return (
     <div className="storybook" tabIndex={0} aria-label="Family storybook">
       <div className="storybook__inner">
         <header className="storybook__cover">
           <p>THE FAMILY REGISTER</p>
           <h2>A Family Story</h2>
-          <p>Following {fullName(generations[0][0])} back through the generations</p>
+          <p>The family of {fullName(story.focus)}</p>
         </header>
-        {generations.map((people, depth) => (
-          <section className="storybook-generation" key={depth}>
-            <h2>{depth === 0 ? "Where the story begins" : depth === 1 ? "Parents" : `${depth} generations back`}</h2>
-            {people.map((person) => <StoryChapter key={person.id} person={person} depth={depth} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={onOpen} onOpenArtifact={onOpenArtifact} />)}
-          </section>
-        ))}
+        <section className="storybook-generation">
+          <h2>Part I: {fullName(story.focus)}</h2>
+          <StoryChapter person={story.focus} relationship="Focused person" isFocus {...chapterProps} />
+        </section>
+        <section className="storybook-generation">
+          <h2>Part II: Immediate Family</h2>
+          {story.immediate.length ? story.immediate.map(({ person, relationships }) => (
+            <StoryChapter key={person.id} person={person} relationship={relationships.join(" · ")} {...chapterProps} />
+          )) : <p className="storybook-chapter__note">No immediate family is recorded.</p>}
+        </section>
+        <section className="storybook-generation">
+          <h2>Part III: Ancestors</h2>
+          {story.ancestors.length ? renderGenerations(story.ancestors, "ancestor") : <p className="storybook-chapter__note">No other ancestors are recorded.</p>}
+        </section>
+        <section className="storybook-generation">
+          <h2>Part IV: Descendants</h2>
+          {story.descendants.length ? renderGenerations(story.descendants, "descendant") : <p className="storybook-chapter__note">No other descendants are recorded.</p>}
+        </section>
         <p className="storybook__end">End of the recorded story</p>
       </div>
     </div>
@@ -2335,8 +2355,8 @@ export default function AncestorWeb() {
     [selectedPerson, selectedId, peopleById, viewMode],
   );
   const storybook = useMemo(
-    () => selectedPerson && viewMode === "storybook" ? buildStoryGenerations(selectedPerson, peopleById) : null,
-    [selectedPerson, peopleById, viewMode],
+    () => selectedPerson && viewMode === "storybook" ? buildStoryParts(selectedPerson, peopleById, marriages) : null,
+    [selectedPerson, peopleById, marriages, viewMode],
   );
   const scrollView = viewMode === "mosaic" || viewMode === "storybook";
   const timeline = useMemo(
@@ -2367,7 +2387,8 @@ export default function AncestorWeb() {
         ? MAP_LAYOUT
         : web;
   const knownPeople = viewMode === "storybook"
-    ? (storybook?.reduce((count, generation) => count + generation.length, 0) || 1) - 1
+    ? storybook ? storybook.immediate.length + [...storybook.ancestors, ...storybook.descendants]
+      .reduce((count, generation) => count + generation.people.length, 0) : 0
     : viewMode === "mosaic"
     ? mosaic?.filter((person) => person.wikipedia || mosaicFilesByPerson.has(person.id)).length || 0
     : viewMode === "fan"
@@ -2864,7 +2885,7 @@ export default function AncestorWeb() {
               ? "mapped events"
               : viewMode === "mosaic"
                 ? "relatives with possible artifacts"
-                : viewMode === "fan" || viewMode === "storybook"
+                : viewMode === "fan"
                 ? "known ancestors"
                 : "known relatives"}
             <span className="ancestor-count-divider">·</span>
@@ -2873,7 +2894,7 @@ export default function AncestorWeb() {
               : viewMode === "mosaic"
                 ? "all recorded generations"
                 : viewMode === "storybook"
-                  ? `${storybook.length - 1} generations back`
+                  ? "all recorded generations"
                 : viewMode === "fan"
                 ? `${fan.maxDepth} generations back`
                 : viewMode === "timeline"
@@ -2901,7 +2922,7 @@ export default function AncestorWeb() {
         ) : (
           <>
             {viewMode === "storybook" ? (
-              <Storybook key={selectedId} generations={storybook} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} />
+              <Storybook key={selectedId} story={storybook} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} />
             ) : viewMode === "mosaic" ? (
               <MosaicGallery key={selectedId} people={mosaic} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} focusId={selectedId} />
             ) : <svg

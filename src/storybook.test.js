@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { buildStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
+import { buildStoryGenerations, buildStoryParts, groupArticleSections, storyRelationship } from "./storybook.js";
 
 test("follows both ancestral branches, deduplicating shared ancestors and cycles", () => {
   const people = [
@@ -18,6 +18,50 @@ test("includes the focus person when no ancestors are recorded", () => {
   assert.deepEqual(buildStoryGenerations(person, new Map([[person.id, person]])), [[person]]);
 });
 
+test("groups immediate family, ancestors and descendants without duplicates, including through cycles", () => {
+  const people = [
+    { id: "1", father_id: "2", mother_id: "3" },
+    { id: "2", father_id: "4", gender: "M" },
+    { id: "3", mother_id: "4", gender: "F" },
+    { id: "4", father_id: "1" },
+    { id: "5", gender: "F" },
+    { id: "6", father_id: "1", mother_id: "5", gender: "M" },
+    { id: "7", father_id: "6", gender: "F" },
+    { id: "8", mother_id: "7" },
+    { id: "9" },
+  ];
+  const marriages = [
+    { husband: "1", wife: "5" },
+    { husband: "1", wife: "5" },
+    { husband: "1", wife: "missing" },
+    { husband: "1", wife: "1" },
+  ];
+  const story = buildStoryParts(people[0], new Map(people.map((p) => [p.id, p])), marriages);
+  assert.deepEqual(story.immediate.map(({ person, relationships }) => [person.id, relationships]), [
+    ["5", ["Spouse"]], ["4", ["Child"]], ["6", ["Son"]], ["2", ["Father"]], ["3", ["Mother"]],
+  ]);
+  assert.deepEqual(story.ancestors, []);
+  assert.deepEqual(story.descendants.map(({ depth, people: group }) => [depth, group.map((p) => p.id)]), [
+    [2, ["7"]], [3, ["8"]],
+  ]);
+});
+
+test("groups shared ancestors and descendants in their closest generations", () => {
+  const people = [
+    { id: "1", father_id: "2", mother_id: "3" },
+    { id: "2", father_id: "4" },
+    { id: "3", father_id: "4" },
+    { id: "4" },
+    { id: "5", father_id: "1" },
+    { id: "6", father_id: "5", mother_id: "1" },
+    { id: "7", father_id: "6" },
+  ];
+  const story = buildStoryParts(people[0], new Map(people.map((p) => [p.id, p])), []);
+  assert.deepEqual(story.immediate.map(({ person }) => person.id), ["5", "6", "2", "3"]);
+  assert.deepEqual(story.ancestors.map(({ depth, people: group }) => [depth, group.map((p) => p.id)]), [[2, ["4"]]]);
+  assert.deepEqual(story.descendants.map(({ depth, people: group }) => [depth, group.map((p) => p.id)]), [[2, ["7"]]]);
+});
+
 test("labels relationships relative to the focused person at any generation", () => {
   assert.equal(storyRelationship(0, "M"), "Focused person");
   assert.equal(storyRelationship(1, "F"), "Mother");
@@ -26,6 +70,10 @@ test("labels relationships relative to the focused person at any generation", ()
   assert.equal(storyRelationship(4, "M"), "2x Great-Grandfather");
   assert.equal(storyRelationship(17, "M"), "15x Great-Grandfather");
   assert.equal(storyRelationship(3, ""), "Great-Grandparent");
+  assert.equal(storyRelationship(-1, "F"), "Daughter");
+  assert.equal(storyRelationship(-2, "M"), "Grandson");
+  assert.equal(storyRelationship(-3, ""), "Great-Grandchild");
+  assert.equal(storyRelationship(-17, "F"), "15x Great-Granddaughter");
 });
 
 test("groups article sections by heading level and sets their initial states", () => {
@@ -56,6 +104,23 @@ test("groups article sections by heading level and sets their initial states", (
   assert.equal(sections[5].defaultOpen, false);
   assert.equal(sections[5].children[0].text, "Footnote");
   assert.equal(sections[6].defaultOpen, true);
+});
+
+test("collapses every non-focus article section and skips the duplicated lead", () => {
+  const sections = groupArticleSections([
+    { tag: "p", text: "Lead" },
+    { tag: "h2", text: "Life" },
+    { tag: "p", text: "Biography" },
+    { tag: "h3", text: "Early life" },
+    { tag: "p", text: "Childhood" },
+    { tag: "h2", text: "Ancestry" },
+    { tag: "p", text: "Hidden" },
+  ], { collapseAll: true, skipLead: true });
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].title, "Life");
+  assert.equal(sections[0].defaultOpen, false);
+  assert.equal(sections[0].children[1].defaultOpen, false);
+  assert.equal(sections[0].children[1].children[0].text, "Childhood");
 });
 
 test("omits family tree and ancestry sections with their subsections", () => {
