@@ -563,6 +563,40 @@ button, input { font: inherit; }
   .ancestor-canvas-hint { display: none; }
 }
 
+/* Larger screens (everything the phone query above excludes): keep the controls short so the tree gets the height. */
+@media (min-width: 701px) and (min-height: 501px), (min-width: 701px) and (pointer: fine) {
+  .ancestor-header { min-height: 0; padding: 7px 20px; }
+  .ancestor-eyebrow, .ancestor-header-note { display: none; }
+  .ancestor-mark { zoom: .8; }
+  .ancestor-brand h1 { font-size: 20px; }
+  .ancestor-style-setting select { height: 30px; }
+
+  .ancestor-toolbar { align-items: center; justify-content: flex-start; gap: 8px 16px; padding: 8px 20px; }
+  .ancestor-toolbar-secondary, .ancestor-toolbar-actions { display: contents; }
+  .ancestor-picker { width: 260px; }
+  .ancestor-picker > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ancestor-search { height: 34px; }
+  .ancestor-web-depth-controls { align-items: center; }
+  .ancestor-generation-control { display: flex; align-items: center; gap: 6px; }
+  .ancestor-generation-control > label { margin: 0; }
+  .ancestor-generation-control .ancestor-depth-options button { height: 26px; }
+  .ancestor-depth > div:first-child { display: flex; align-items: baseline; gap: 10px; }
+  .ancestor-depth label { margin: 0; }
+  .ancestor-timeline-year-control { display: flex; align-items: center; }
+  .ancestor-timeline-year-control input { width: 100px; }
+  .ancestor-focus-back { height: 34px; }
+  .ancestor-view-control { order: 1; flex: 0 0 100%; }
+  .ancestor-view-control > label { display: none; }
+  .ancestor-view-options button { height: 26px; padding: 0 9px; }
+
+  .ancestor-summary { min-height: 0; padding: 6px 20px; }
+  .ancestor-summary > div { flex-wrap: nowrap; align-items: baseline; }
+  .ancestor-summary-label { display: none; }
+  .ancestor-summary > div > strong { font-size: 16px; }
+  .ancestor-count strong { font-size: 14px; }
+  .ancestor-footer { min-height: 28px; padding: 0 20px; }
+}
+
 @media (max-width: 540px) {
   .ancestor-map-attribution { top: 88px; }
 }
