@@ -10,3 +10,8 @@ select a name for details, or open an item for a larger view and its source. Loc
 artifacts are loaded as you browse.
 The gallery is ordered by birth date (unknown dates last); use **Jump to [name]**
 to go directly to the focused person's artifacts or their place in the gallery.
+
+The Storybook view follows the focused person's recorded ancestors, grouped by
+generation. Scroll through their life events, locations, portraits, Wikipedia
+summaries, and available artifacts; select a name for their person card.
+Shared ancestors appear once, in their closest generation.

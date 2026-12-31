@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives } from "./mosaic.js";
+import { buildStoryGenerations } from "./storybook.js";
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -1097,7 +1098,7 @@ function ArtifactViewer({ artifact, onClose }) {
   );
 }
 
-function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef }) {
+function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideName = false }) {
   const [artifacts, setArtifacts] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(Boolean(person.wikipedia));
@@ -1139,9 +1140,10 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef }) {
       sectionRef.current = element;
       if (isFocus) focusRef.current = element;
     }}>
-      <button type="button" className="mosaic-person__name" onClick={() => onOpen(person)}>
+      {hideName && <h4>Photos &amp; documents</h4>}
+      {!hideName && <button type="button" className="mosaic-person__name" onClick={() => onOpen(person)}>
         {fullName(person) || "Unknown"} <span>{lifeDates(person)}</span>
-      </button>
+      </button>}
       <div className="mosaic-person__items">
         {files.map((path) => {
           const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -1200,6 +1202,115 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
         <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} />
       )) : <p>No photos or documents are recorded for these relatives.</p>}
       {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
+    </div>
+  );
+}
+
+function StoryChapterBody({ person, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+  const photo = usePersonPhoto(person);
+  const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, Boolean(person.wikipedia));
+  const events = [];
+  const locationName = (id) => {
+    const location = locationsById.get(id);
+    return location ? formatLocation(location) : "";
+  };
+  for (const [prefix, label] of [["birth", "Born"], ["death", "Died"]]) {
+    const date = formatPersonDate(person, prefix);
+    const location = locationName(person[`${prefix}_location_id`]);
+    if (date !== "Unknown" || location) events.push({ key: prefix, label, date, location });
+  }
+  const weddings = marriages.filter((marriage) => marriage.husband === person.id || marriage.wife === person.id);
+  return (
+    <>
+      <div className="storybook-chapter__intro">
+        {photo.url && <img className="storybook-chapter__photo" src={photo.url} alt={`Portrait of ${fullName(person)}`} onError={photo.onError} loading="lazy" />}
+        <div>
+          <h3><button type="button" onClick={() => onOpen(person)}>{fullName(person) || "Unknown"}</button></h3>
+          <p className="storybook-chapter__dates">{lifeDates(person)}</p>
+          {person.description && <p>{person.description}</p>}
+        </div>
+      </div>
+      {(events.length > 0 || weddings.length > 0) && (
+        <ul className="storybook-events">
+          {events.filter((event) => event.key === "birth").map((event) => (
+            <li key={event.key}><strong>{event.label}</strong>{event.date !== "Unknown" && ` · ${event.date}`}{event.location && ` · ${event.location}`}</li>
+          ))}
+          {weddings.map((wedding, index) => {
+            const spouse = peopleById.get(wedding.husband === person.id ? wedding.wife : wedding.husband);
+            const date = formatPersonDate({ marriage_year: wedding.year, marriage_month: wedding.month, marriage_day: wedding.day }, "marriage");
+            const location = locationName(wedding.location_id);
+            return <li key={index}><strong>Marriage</strong>{spouse && <> · <button type="button" onClick={() => onOpen(spouse)}>{fullName(spouse)}</button></>}{date !== "Unknown" && ` · ${date}`}{location && ` · ${location}`}</li>;
+          })}
+          {events.filter((event) => event.key === "death").map((event) => (
+            <li key={event.key}><strong>{event.label}</strong>{event.date !== "Unknown" && ` · ${event.date}`}{event.location && ` · ${event.location}`}</li>
+          ))}
+        </ul>
+      )}
+      {[person.father_id, person.mother_id].some((id) => peopleById.has(id)) && (
+        <p className="storybook-chapter__parents">
+          Parents: {[...new Set([person.father_id, person.mother_id])]
+            .map((id) => peopleById.get(id)).filter(Boolean).map((parent, index) => (
+              <span key={parent.id}>{index > 0 && " · "}<button type="button" onClick={() => onOpen(parent)}>{fullName(parent)}</button></span>
+            ))}
+        </p>
+      )}
+      {person.wikipedia && (summary.loading
+        ? <p className="storybook-chapter__note">Loading Wikipedia summary…</p>
+        : summary.error
+          ? <p className="storybook-chapter__note" role="status">Wikipedia summary could not be loaded.</p>
+          : summary.data?.extract && <div className="storybook-chapter__summary">
+            <p>{summary.data.extract}</p>
+            <a href={person.wikipedia} target="_blank" rel="noreferrer">Wikipedia contributors · CC BY-SA</a>
+          </div>)}
+      {(person.wikipedia || mosaicFilesByPerson.has(person.id)) && (
+        <div className="storybook-chapter__artifacts">
+          <MosaicPerson person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} hideName />
+        </div>
+      )}
+      {!events.length && !weddings.length && !person.description && !person.wikipedia && !photo.url && (
+        <p className="storybook-chapter__note">No life events or photos are recorded yet.</p>
+      )}
+    </>
+  );
+}
+
+function StoryChapter({ person, ...props }) {
+  const [visible, setVisible] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <article className="storybook-chapter" ref={ref}>
+      {visible ? <StoryChapterBody person={person} {...props} /> : <p className="storybook-chapter__note">{fullName(person)}</p>}
+    </article>
+  );
+}
+
+function Storybook({ generations, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+  return (
+    <div className="storybook" tabIndex={0} aria-label="Family storybook">
+      <div className="storybook__inner">
+        <header className="storybook__cover">
+          <p>THE FAMILY REGISTER</p>
+          <h2>A Family Story</h2>
+          <p>Following {fullName(generations[0][0])} back through the generations</p>
+        </header>
+        {generations.map((people, depth) => (
+          <section className="storybook-generation" key={depth}>
+            <h2>{depth === 0 ? "Where the story begins" : depth === 1 ? "Parents" : `${depth} generations back`}</h2>
+            {people.map((person) => <StoryChapter key={person.id} person={person} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={onOpen} onOpenArtifact={onOpenArtifact} />)}
+          </section>
+        ))}
+        <p className="storybook__end">End of the recorded story</p>
+      </div>
     </div>
   );
 }
@@ -2176,6 +2287,11 @@ export default function AncestorWeb() {
       : null,
     [selectedPerson, selectedId, peopleById, viewMode],
   );
+  const storybook = useMemo(
+    () => selectedPerson && viewMode === "storybook" ? buildStoryGenerations(selectedPerson, peopleById) : null,
+    [selectedPerson, peopleById, viewMode],
+  );
+  const scrollView = viewMode === "mosaic" || viewMode === "storybook";
   const timeline = useMemo(
     () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
     [selectedPerson, peopleById, marriages],
@@ -2192,7 +2308,9 @@ export default function AncestorWeb() {
     () => viewMode === "map" ? buildMapClusters(mapEvents, locationsById, view.scale) : null,
     [mapEvents, locationsById, view.scale, viewMode],
   );
-  const activeLayout = viewMode === "mosaic"
+  const activeLayout = viewMode === "storybook"
+    ? storybook
+    : viewMode === "mosaic"
     ? mosaic
     : viewMode === "fan"
     ? fan
@@ -2201,7 +2319,9 @@ export default function AncestorWeb() {
       : viewMode === "map"
         ? MAP_LAYOUT
         : web;
-  const knownPeople = viewMode === "mosaic"
+  const knownPeople = viewMode === "storybook"
+    ? (storybook?.reduce((count, generation) => count + generation.length, 0) || 1) - 1
+    : viewMode === "mosaic"
     ? mosaic?.filter((person) => person.wikipedia || mosaicFilesByPerson.has(person.id)).length || 0
     : viewMode === "fan"
     ? fan?.knownAncestors || 0
@@ -2263,7 +2383,7 @@ export default function AncestorWeb() {
 
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
-    if (!container || !activeLayout || viewMode === "mosaic") return;
+    if (!container || !activeLayout || viewMode === "mosaic" || viewMode === "storybook") return;
     if (viewMode === "timeline") {
       setView({
         scale: TIMELINE_INITIAL_SCALE,
@@ -2626,6 +2746,10 @@ export default function AncestorWeb() {
             <div className="ancestor-depth">
               <div><label>FAMILY MOSAIC</label><p>Photos and documents from blood relatives</p></div>
             </div>
+          ) : viewMode === "storybook" ? (
+            <div className="ancestor-depth">
+              <div><label>FAMILY STORYBOOK</label><p>Follow your ancestors through the generations</p></div>
+            </div>
           ) : viewMode === "fan" ? (
             <div className="ancestor-depth">
               <div>
@@ -2663,6 +2787,7 @@ export default function AncestorWeb() {
                 <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
                 <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
                 <button type="button" aria-pressed={viewMode === "mosaic"} onClick={() => setViewMode("mosaic")}>Mosaic</button>
+                <button type="button" aria-pressed={viewMode === "storybook"} onClick={() => setViewMode("storybook")}>Storybook</button>
                 <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
                 <button type="button" aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
               </div>
@@ -2692,7 +2817,7 @@ export default function AncestorWeb() {
               ? "mapped events"
               : viewMode === "mosaic"
                 ? "relatives with possible artifacts"
-                : viewMode === "fan"
+                : viewMode === "fan" || viewMode === "storybook"
                 ? "known ancestors"
                 : "known relatives"}
             <span className="ancestor-count-divider">·</span>
@@ -2700,6 +2825,8 @@ export default function AncestorWeb() {
               ? `${map.mappedPlaceCount} locations · ${map.unmappedEventCount} not mapped`
               : viewMode === "mosaic"
                 ? "all recorded generations"
+                : viewMode === "storybook"
+                  ? `${storybook.length - 1} generations back`
                 : viewMode === "fan"
                 ? `${fan.maxDepth} generations back`
                 : viewMode === "timeline"
@@ -2712,13 +2839,13 @@ export default function AncestorWeb() {
       <section
         className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson || selectedTimelineEvent || selectedMapCluster ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
-        aria-label={viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
-        onPointerDown={viewMode === "mosaic" ? undefined : onPointerDown}
-        onPointerMove={viewMode === "mosaic" ? undefined : onPointerMove}
-        onPointerUp={viewMode === "mosaic" ? undefined : onPointerUp}
-        onPointerCancel={viewMode === "mosaic" ? undefined : onPointerUp}
-        onClickCapture={viewMode === "mosaic" ? undefined : onCanvasClickCapture}
-        onWheel={viewMode === "mosaic" ? undefined : onWheel}
+        aria-label={viewMode === "storybook" ? "Interactive family storybook" : viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
+        onPointerDown={scrollView ? undefined : onPointerDown}
+        onPointerMove={scrollView ? undefined : onPointerMove}
+        onPointerUp={scrollView ? undefined : onPointerUp}
+        onPointerCancel={scrollView ? undefined : onPointerUp}
+        onClickCapture={scrollView ? undefined : onCanvasClickCapture}
+        onWheel={scrollView ? undefined : onWheel}
       >
         {loadError ? (
           <div className="ancestor-message ancestor-message--error" role="alert">{loadError}</div>
@@ -2726,7 +2853,9 @@ export default function AncestorWeb() {
           <div className="ancestor-message">Loading family records…</div>
         ) : (
           <>
-            {viewMode === "mosaic" ? (
+            {viewMode === "storybook" ? (
+              <Storybook key={selectedId} generations={storybook} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} />
+            ) : viewMode === "mosaic" ? (
               <MosaicGallery key={selectedId} people={mosaic} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} focusId={selectedId} />
             ) : <svg
               className="ancestor-svg"
@@ -2847,7 +2976,7 @@ export default function AncestorWeb() {
                 </div>
               </>
             )}
-            {viewMode !== "mosaic" && <div className="ancestor-canvas-hint">
+            {!scrollView && <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
               {viewMode === "mosaic"
                 ? "Each group is a generation"
@@ -2860,7 +2989,7 @@ export default function AncestorWeb() {
                     : "Parents above · children below"}
               <span>·</span> Click a person for details
             </div>}
-            {viewMode !== "mosaic" && <div className="ancestor-zoom" aria-label="Zoom controls">
+            {!scrollView && <div className="ancestor-zoom" aria-label="Zoom controls">
               <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
               <span>{Math.round(view.scale * 100)}%</span>
               <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
@@ -2919,7 +3048,7 @@ export default function AncestorWeb() {
             <span><i className="ancestor-legend-trace ancestor-legend-trace--mother" /> Mother's branch</span>
             <span><i className="ancestor-legend-dot ancestor-legend-dot--migration" /> Event locations</span>
           </>
-        ) : viewMode === "mosaic" ? (
+        ) : scrollView ? (
           <span>Family collection · Wikipedia artifacts</span>
         ) : viewMode === "timeline" || viewMode === "map" ? (
           <>
@@ -2931,7 +3060,7 @@ export default function AncestorWeb() {
         ) : (
           <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
         )}
-        <span className="ancestor-footer-tip">{viewMode === "mosaic" ? "Scroll to explore" : <>Drag to move <b>·</b> Scroll to zoom</>}</span>
+        <span className="ancestor-footer-tip">{scrollView ? "Scroll to explore" : <>Drag to move <b>·</b> Scroll to zoom</>}</span>
       </footer>
     </main>
   );
