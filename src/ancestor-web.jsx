@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, FileText, Menu, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Menu, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
+import PdfPreview from "./pdf-preview.jsx";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives, collectWikipediaRelatives } from "./mosaic.js";
@@ -227,8 +228,21 @@ function formatPersonDate(person, prefix) {
   return dateParts.length ? dateParts.join(" ") : "Unknown";
 }
 
-function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSiblings) {
-  const rows = Array.from({ length: aboveGenerations + belowGenerations + 1 }, () => []);
+// Generations actually on record in one direction, capped at the requested number.
+function availableGenerations(root, limit, getRelatives) {
+  let generation = [root];
+  let depth = 0;
+  const seen = new Set([root.id]);
+  while (depth < limit) {
+    generation = generation.flatMap(getRelatives).filter((person) => person && !seen.has(person.id));
+    if (!generation.length) break;
+    generation.forEach((person) => seen.add(person.id));
+    depth += 1;
+  }
+  return depth;
+}
+
+function buildWeb(root, peopleById, selectedAbove, selectedBelow, showSiblings) {
   const links = [];
   const families = [];
   const childrenByParent = new Map();
@@ -240,6 +254,12 @@ function buildWeb(root, peopleById, aboveGenerations, belowGenerations, showSibl
     }
   }
   childrenByParent.forEach((children) => children.sort(birthOrder));
+  // Ignore selected generations that have nobody in them, so the view doesn't zoom out to empty space.
+  const aboveGenerations = availableGenerations(root, selectedAbove, (person) => (
+    [peopleById.get(person.father_id), peopleById.get(person.mother_id)]
+  ));
+  const belowGenerations = availableGenerations(root, selectedBelow, (person) => childrenByParent.get(person.id) || []);
+  const rows = Array.from({ length: aboveGenerations + belowGenerations + 1 }, () => []);
   let maxOffset = 0;
 
   function addAncestor(person, depth, slot, path, pathIds, childNode = null, side = null) {
@@ -1149,7 +1169,7 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
           const isPdf = /\.pdf$/i.test(path);
           const caption = `Family collection · ${fullName(person)}`;
           return <button type="button" className="mosaic-collage__item" key={path} ref={index === 0 ? sectionRef : undefined} aria-label={`Open ${isPdf ? "document" : "photo"} of ${fullName(person)}`} onClick={() => onOpenArtifact({ src: url, pageUrl: url, caption, isPdf })}>
-            {isPdf ? <span className="mosaic-collage__document"><FileText size={36} aria-hidden="true" /></span> : <img src={url} alt="" loading="lazy" />}
+            {isPdf ? <PdfPreview url={url} className="mosaic-collage__document" /> : <img src={url} alt="" loading="lazy" />}
           </button>;
         })}
         {artifacts.map((item, index) => (
@@ -1179,7 +1199,7 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
           return <button type="button" key={path} className="mosaic-item" onClick={() => onOpenArtifact({
             src: url, pageUrl: url, caption: `Family collection · ${fullName(person)}`, isPdf: /\.pdf$/i.test(path),
           })}>
-            {/\.pdf$/i.test(path) ? <span className="mosaic-item__document">Document</span> : <img src={url} alt={`Photo of ${fullName(person)}`} loading="lazy" />}
+            {/\.pdf$/i.test(path) ? <PdfPreview url={url} className="mosaic-item__document" /> : <img src={url} alt={`Photo of ${fullName(person)}`} loading="lazy" />}
             <span>Family collection</span>
           </button>;
         })}
@@ -1769,7 +1789,7 @@ function WikipediaPersonSection({ person, localFiles, onOpenArtifact }) {
               return (
                 <li key={path}>
                   <button type="button" onClick={() => onOpenArtifact({ src: url, pageUrl: url, caption, isPdf })}>
-                    {isPdf ? <span className="ancestor-wikipedia__document"><FileText size={32} aria-hidden="true" /></span> : <img src={url} alt="" loading="lazy" />}
+                    {isPdf ? <PdfPreview url={url} className="ancestor-wikipedia__document" /> : <img src={url} alt="" loading="lazy" />}
                     <span>{caption}</span>
                   </button>
                 </li>
@@ -2789,7 +2809,7 @@ export default function AncestorWeb() {
       setView({
         scale: PHONE_WEB_SCALE,
         x: container.clientWidth / 2 - root.x * PHONE_WEB_SCALE,
-        y: container.clientHeight * (belowGenerations ? 0.5 : 0.75) - root.y * PHONE_WEB_SCALE,
+        y: container.clientHeight * (web.belowGenerations ? 0.5 : 0.75) - root.y * PHONE_WEB_SCALE,
       });
       return;
     }
@@ -2798,7 +2818,7 @@ export default function AncestorWeb() {
       x: container.clientWidth / 2 - (activeLayout.width / 2) * scale,
       y: container.clientHeight / 2 - (activeLayout.height / 2) * scale,
     });
-  }, [activeLayout, fan, timeline, web, belowGenerations, viewMode, scrollView]);
+  }, [activeLayout, fan, timeline, web, viewMode, scrollView]);
 
   useEffect(() => {
     fitView();

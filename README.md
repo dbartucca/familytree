@@ -16,8 +16,8 @@ combine local files with Wikipedia artifacts when a Wikipedia article is linked.
 The gallery is ordered by birth date (unknown dates last); use **Jump to [name]**
 to go directly to the focused person's artifacts or their place in the gallery.
 Switch between the captioned **Gallery** and a caption-free **Collage**; items
-in either layout open in the larger viewer. Documents appear as icons in the
-collage.
+in either layout open in the larger viewer. PDF documents, such as obituaries,
+show a preview of their first page.
 
 The Famous relatives view shows recorded blood relatives with Wikipedia links,
 including the focused person when they have one. Browse oldest to newest,

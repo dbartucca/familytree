@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 function photoManifest() {
@@ -27,7 +27,33 @@ function photoManifest() {
   }
 }
 
+// pdf.js fetches these by file name at runtime (scanned-image decoders and fallback fonts).
+function pdfAssets() {
+  const prefix = 'pdfjs/'
+  const source = (path) => resolve('node_modules/pdfjs-dist', path)
+  const list = () => ['wasm', 'standard_fonts'].flatMap((dir) => (
+    readdirSync(source(dir)).map((name) => `${dir}/${name}`)
+  ))
+  return {
+    name: 'pdf-assets',
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = request.url.split('?')[0].split(prefix)[1]
+        if (!path || !list().includes(path)) return next()
+        if (path.endsWith('.wasm')) response.setHeader('Content-Type', 'application/wasm')
+        if (path.endsWith('.js')) response.setHeader('Content-Type', 'text/javascript')
+        response.end(readFileSync(source(path)))
+      })
+    },
+    generateBundle() {
+      for (const path of list()) {
+        this.emitFile({ type: 'asset', fileName: prefix + path, source: readFileSync(source(path)) })
+      }
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), photoManifest()],
+  plugins: [react(), photoManifest(), pdfAssets()],
   base: '/familytree/',
 })
