@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives } from "./mosaic.js";
-import { buildStoryGenerations, storyRelationship } from "./storybook.js";
+import { buildStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -1207,7 +1207,7 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
 }
 
 function WikipediaArticleText({ html }) {
-  const blocks = useMemo(() => {
+  const sections = useMemo(() => {
     const document = new DOMParser().parseFromString(html, "text/html");
     document.querySelectorAll("script, style, .mw-editsection").forEach((element) => element.remove());
     const result = [];
@@ -1221,15 +1221,21 @@ function WikipediaArticleText({ html }) {
       Array.from(element.children).forEach(visit);
     }
     Array.from(document.body.children).forEach(visit);
-    return result;
+    return groupArticleSections(result);
   }, [html]);
+  function renderSections(items) {
+    return items.map((item, index) => (
+      item.type === "section"
+        ? <details key={index} open={item.defaultOpen} className={`storybook-chapter__section storybook-chapter__heading--h${item.level}`}>
+          <summary>{item.title}</summary>
+          {renderSections(item.children)}
+        </details>
+        : <p key={index}>{item.text}</p>
+    ));
+  }
   return (
     <div className="storybook-chapter__article">
-      {blocks.length ? blocks.map((block, index) => (
-        /^h[1-6]$/.test(block.tag)
-          ? <h4 key={index} className={`storybook-chapter__heading--${block.tag}`}>{block.text}</h4>
-          : <p key={index}>{block.text}</p>
-      )) : <p>No article text is available.</p>}
+      {sections.length ? renderSections(sections) : <p>No article text is available.</p>}
     </div>
   );
 }

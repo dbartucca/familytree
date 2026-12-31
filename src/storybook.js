@@ -30,3 +30,29 @@ export function storyRelationship(depth, gender) {
   if (depth === 3) return `Great-${grandparent}`;
   return `${depth - 2}x Great-${grandparent}`;
 }
+
+export function groupArticleSections(blocks) {
+  const root = { children: [] };
+  const stack = [{ level: 0, children: root.children }];
+  const initiallyClosed = new Set(["references", "sources", "further reading", "external links"]);
+
+  for (const block of blocks) {
+    const heading = /^h([1-6])$/.exec(block.tag);
+    if (!heading) {
+      stack[stack.length - 1].children.push({ ...block, type: "text" });
+      continue;
+    }
+    const level = Number(heading[1]);
+    while (stack[stack.length - 1].level >= level) stack.pop();
+    const section = {
+      type: "section",
+      level,
+      title: block.text,
+      defaultOpen: !initiallyClosed.has(block.text.trim().replace(/\s+/g, " ").toLowerCase()),
+      children: [],
+    };
+    stack[stack.length - 1].children.push(section);
+    stack.push(section);
+  }
+  return root.children;
+}

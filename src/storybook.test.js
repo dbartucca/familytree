@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { buildStoryGenerations, storyRelationship } from "./storybook.js";
+import { buildStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 
 test("follows both ancestral branches, deduplicating shared ancestors and cycles", () => {
   const people = [
@@ -26,4 +26,30 @@ test("labels relationships relative to the focused person at any generation", ()
   assert.equal(storyRelationship(4, "M"), "2x Great-Grandfather");
   assert.equal(storyRelationship(17, "M"), "15x Great-Grandfather");
   assert.equal(storyRelationship(3, ""), "Great-Grandparent");
+});
+
+test("groups article sections by heading level and sets their initial states", () => {
+  const sections = groupArticleSections([
+    { tag: "p", text: "Introduction" },
+    { tag: "h2", text: "Life" },
+    { tag: "p", text: "Biography" },
+    { tag: "h3", text: "Early life" },
+    { tag: "p", text: "Childhood" },
+    { tag: "h2", text: "rEfErEnCeS" },
+    { tag: "h3", text: "SOURCES" },
+    { tag: "p", text: "A source" },
+    { tag: "h2", text: "Further   Reading" },
+    { tag: "h2", text: "external LINKS" },
+    { tag: "h2", text: "Other sources" },
+  ]);
+  assert.equal(sections[0].text, "Introduction");
+  assert.equal(sections[1].defaultOpen, true);
+  assert.equal(sections[1].children[1].title, "Early life");
+  assert.equal(sections[1].children[1].defaultOpen, true);
+  assert.equal(sections[2].defaultOpen, false);
+  assert.equal(sections[2].children[0].defaultOpen, false);
+  assert.equal(sections[2].children[0].children[0].text, "A source");
+  assert.equal(sections[3].defaultOpen, false);
+  assert.equal(sections[4].defaultOpen, false);
+  assert.equal(sections[5].defaultOpen, true);
 });
