@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives } from "./mosaic.js";
-import { buildStoryGenerations } from "./storybook.js";
+import { buildStoryGenerations, storyRelationship } from "./storybook.js";
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -1206,7 +1206,7 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   );
 }
 
-function StoryChapterBody({ person, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+function StoryChapterBody({ person, depth, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
   const photo = usePersonPhoto(person);
   const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, Boolean(person.wikipedia));
   const events = [];
@@ -1225,6 +1225,7 @@ function StoryChapterBody({ person, peopleById, locationsById, marriages, onOpen
       <div className="storybook-chapter__intro">
         {photo.url && <img className="storybook-chapter__photo" src={photo.url} alt={`Portrait of ${fullName(person)}`} onError={photo.onError} loading="lazy" />}
         <div>
+          <p className="storybook-chapter__relation">{storyRelationship(depth, person.gender)}</p>
           <h3><button type="button" onClick={() => onOpen(person)}>{fullName(person) || "Unknown"}</button></h3>
           <p className="storybook-chapter__dates">{lifeDates(person)}</p>
           {person.description && <p>{person.description}</p>}
@@ -1306,7 +1307,7 @@ function Storybook({ generations, peopleById, locationsById, marriages, onOpen, 
         {generations.map((people, depth) => (
           <section className="storybook-generation" key={depth}>
             <h2>{depth === 0 ? "Where the story begins" : depth === 1 ? "Parents" : `${depth} generations back`}</h2>
-            {people.map((person) => <StoryChapter key={person.id} person={person} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={onOpen} onOpenArtifact={onOpenArtifact} />)}
+            {people.map((person) => <StoryChapter key={person.id} person={person} depth={depth} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={onOpen} onOpenArtifact={onOpenArtifact} />)}
           </section>
         ))}
         <p className="storybook__end">End of the recorded story</p>

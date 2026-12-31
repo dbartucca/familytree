@@ -254,6 +254,7 @@ button, input { font: inherit; }
 .storybook-chapter__intro h3 { margin: 0; }
 .storybook-chapter__intro h3 button { padding: 0; border: 0; background: transparent; color: var(--ink); font: 600 23px var(--font-display); text-align: left; cursor: pointer; }
 .storybook-chapter__intro p, .storybook-chapter__summary p { font: 13px/1.6 var(--font-display); white-space: pre-wrap; overflow-wrap: anywhere; }
+.storybook-chapter__intro .storybook-chapter__relation { margin: 0 0 4px; color: var(--brass); font: 10px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
 .storybook-chapter__photo { width: 110px; height: 140px; flex: none; object-fit: cover; border-radius: 6px; background: var(--page); }
 .storybook-chapter__dates, .storybook-chapter__note { color: var(--muted); font: 11px var(--font-ui) !important; }
 .storybook-events { display: grid; gap: 9px; margin: 20px 0; padding: 0; list-style: none; font: 12px/1.5 var(--font-ui); }

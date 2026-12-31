@@ -12,9 +12,21 @@ export function buildStoryGenerations(root, peopleById) {
           seen.add(parent.id);
           next.push(parent);
         }
+
       }
     }
     current = next;
   }
   return generations;
+}
+
+export function storyRelationship(depth, gender) {
+  if (depth === 0) return "Focused person";
+  const normalizedGender = (gender || "").trim().toUpperCase();
+  const parent = normalizedGender === "M" ? "Father" : normalizedGender === "F" ? "Mother" : "Parent";
+  if (depth === 1) return parent;
+  const grandparent = `Grand${parent.toLowerCase()}`;
+  if (depth === 2) return grandparent;
+  if (depth === 3) return `Great-${grandparent}`;
+  return `${depth - 2}x Great-${grandparent}`;
 }

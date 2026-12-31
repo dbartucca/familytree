@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { buildStoryGenerations } from "./storybook.js";
+import { buildStoryGenerations, storyRelationship } from "./storybook.js";
 
 test("follows both ancestral branches, deduplicating shared ancestors and cycles", () => {
   const people = [
@@ -16,4 +16,14 @@ test("follows both ancestral branches, deduplicating shared ancestors and cycles
 test("includes the focus person when no ancestors are recorded", () => {
   const person = { id: "1" };
   assert.deepEqual(buildStoryGenerations(person, new Map([[person.id, person]])), [[person]]);
+});
+
+test("labels relationships relative to the focused person at any generation", () => {
+  assert.equal(storyRelationship(0, "M"), "Focused person");
+  assert.equal(storyRelationship(1, "F"), "Mother");
+  assert.equal(storyRelationship(2, "M"), "Grandfather");
+  assert.equal(storyRelationship(3, "F"), "Great-Grandmother");
+  assert.equal(storyRelationship(4, "M"), "2x Great-Grandfather");
+  assert.equal(storyRelationship(17, "M"), "15x Great-Grandfather");
+  assert.equal(storyRelationship(3, ""), "Great-Grandparent");
 });

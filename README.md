@@ -13,5 +13,6 @@ to go directly to the focused person's artifacts or their place in the gallery.
 
 The Storybook view follows the focused person's recorded ancestors, grouped by
 generation. Scroll through their life events, locations, portraits, Wikipedia
-summaries, and available artifacts; select a name for their person card.
+summaries, and available artifacts, with each person's relationship to the focus;
+select a name for their person card.
 Shared ancestors appear once, in their closest generation.
