@@ -1209,7 +1209,7 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
 function WikipediaArticleText({ html }) {
   const sections = useMemo(() => {
     const document = new DOMParser().parseFromString(html, "text/html");
-    document.querySelectorAll("script, style, .mw-editsection").forEach((element) => element.remove());
+    document.querySelectorAll("script, style, .mw-editsection, .infobox").forEach((element) => element.remove());
     const result = [];
     function visit(element) {
       const tag = element.tagName.toLowerCase();
