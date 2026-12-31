@@ -11,6 +11,10 @@ artifacts are loaded as you browse.
 The gallery is ordered by birth date (unknown dates last); use **Jump to [name]**
 to go directly to the focused person's artifacts or their place in the gallery.
 
+The Famous relatives view shows recorded blood relatives with Wikipedia links,
+including the focused person when they have one. Browse oldest to newest,
+select a name for their person card, or follow the Wikipedia source link.
+
 The Storybook view has four parts: the focused person, immediate family
 (recorded spouses, children, and parents), ancestors, and descendants.
 Relatives appear once, with immediate family first and other ancestors and

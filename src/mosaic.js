@@ -31,3 +31,8 @@ export function collectBloodRelatives(root, peopleById) {
   }
   return [...related].map((id) => peopleById.get(id));
 }
+
+export function collectWikipediaRelatives(root, peopleById) {
+  return collectBloodRelatives(root, peopleById)
+    .filter((person) => person.wikipedia?.trim());
+}
