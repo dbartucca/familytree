@@ -1125,7 +1125,6 @@ function ArtifactViewer({ artifact, onClose }) {
 
 function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideName = false, collage = false }) {
   const [artifacts, setArtifacts] = useState([]);
-  const [error, setError] = useState("");
   const [loading, setLoading] = useState(Boolean(person.wikipedia));
   const [nearby, setNearby] = useState(false);
   const sectionRef = useRef(null);
@@ -1149,17 +1148,15 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
       ]).then(([summary, media]) => {
         if (!active) return;
         if (media.status === "fulfilled") setArtifacts(media.value);
-        else {
-          if (summary.status === "fulfilled" && summary.value.image) setArtifacts([summary.value.image]);
-          setError("Some Wikipedia artifacts could not be loaded.");
-        }
+        // Failures are skipped silently so the gallery carries on with what did load.
+        else if (summary.status === "fulfilled" && summary.value.image) setArtifacts([summary.value.image]);
         setLoading(false);
       });
     }
     return () => { active = false; };
   }, [person.wikipedia, nearby]);
   const files = mosaicFilesByPerson.get(person.id) || [];
-  if (!isFocus && !loading && !error && !files.length && !artifacts.length) return null;
+  if (!isFocus && !loading && !files.length && !artifacts.length) return null;
   if (collage) {
     return (
       <section className="mosaic-collage__person" aria-label={`${fullName(person)} artifacts`}>
@@ -1180,7 +1177,6 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
           </button>
         ))}
         {loading && <div className="mosaic-collage__loading" ref={!files.length && !artifacts.length ? sectionRef : undefined} role="status" aria-label={`Loading artifacts for ${fullName(person)}`} />}
-        {error && <p className="mosaic-collage__error" role="status">{error} {fullName(person)}.</p>}
       </section>
     );
   }
@@ -1212,9 +1208,8 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
           </button>
         ))}
       </div>
-      {error && <p role="status">{error}</p>}
       {loading && <p>Loading Wikipedia artifacts…</p>}
-      {isFocus && !loading && !error && !files.length && !artifacts.length && <p>No artifacts are recorded for this person.</p>}
+      {isFocus && !loading && !files.length && !artifacts.length && <p>No artifacts are recorded for this person.</p>}
     </section>
   );
 }

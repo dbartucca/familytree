@@ -253,7 +253,6 @@ button, input { font: inherit; }
 .mosaic-collage__document img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .mosaic-collage__item:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--brass); outline-offset: -3px; }
 .mosaic-collage__loading { grid-row: span 40; margin: 1.5px; background: var(--page); }
-.mosaic-collage__error { grid-column: 1 / -1; grid-row: span 6; margin: 0; color: var(--muted); font: 11px var(--font-ui); }
 .ancestor-canvas--details-open .mosaic-gallery { padding-right: 350px; }
 .famous-relatives { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; cursor: auto; padding: 28px clamp(16px, 4vw, 48px) 48px; }
 .famous-relatives header { margin-bottom: 24px; }
