@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, FileText, Menu, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
+import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
+import { collectBloodRelatives, collectWikipediaRelatives } from "./mosaic.js";
+import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
+import { buildSurnameRiver } from "./surname-river.js";
+import { HISTORICAL_EVENTS, anniversaryEvents, namePatterns, peopleDuringYear } from "./family-discoveries.js";
+import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
 const PHOTOS_BASE = `${import.meta.env.BASE_URL}photos/`;
@@ -20,6 +26,9 @@ const TIMELINE_YEAR_WIDTH = 18;
 const TIMELINE_EVENT_CARD_HEIGHT = 58;
 const TIMELINE_LANE_GAP = 82;
 const TIMELINE_INITIAL_SCALE = 1.3;
+const PHONE_WEB_SCALE = 0.7;
+// Keep in step with the phone media query in ancestor-web.css.
+const PHONE_QUERY = "(max-width: 700px), (max-height: 500px) and (pointer: coarse)";
 const MAP_WIDTH = 1200;
 const MAP_LATITUDE_LIMIT = 70;
 function mercatorLatitudeFraction(latitude) {
@@ -1024,38 +1033,601 @@ function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
   ].join(" ");
 }
 
+// Local photos (jpg, then png) win; otherwise the person's Wikipedia article supplies one.
+function usePersonPhoto(person) {
+  const link = String(person.wikipedia || "").trim();
+  const initial = { personId: person.id, source: "jpg", wikipedia: null };
+  const [state, setState] = useState(initial);
+  const current = state.personId === person.id ? state : initial;
+
+  useEffect(() => {
+    if (current.source !== "wikipedia" || current.wikipedia) return undefined;
+    let active = true;
+    const finish = (image) => {
+      if (active) setState({ personId: person.id, source: image ? "wikipedia" : "none", wikipedia: image });
+    };
+    Promise.resolve()
+      .then(() => fetchWikipediaPhoto(link))
+      .then(finish, () => finish(null));
+    return () => { active = false; };
+  }, [person.id, link, current.source, current.wikipedia]);
+
+  const localUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${current.source}`;
+  const url = current.source === "jpg" || current.source === "png"
+    ? localUrl
+    : current.wikipedia?.src || "";
+
+  function onError() {
+    const next = current.source === "jpg" ? "png" : current.source === "png" && link ? "wikipedia" : "none";
+    setState({ personId: person.id, source: next, wikipedia: null });
+  }
+
+  return { url, pageUrl: current.wikipedia?.pageUrl || "", onError };
+}
+
+const mosaicFilesByPerson = new Map();
+photoFiles.forEach((file) => {
+  if (!mosaicFilesByPerson.has(file.id)) mosaicFilesByPerson.set(file.id, []);
+  mosaicFilesByPerson.get(file.id).push(file.path);
+});
+
+function ArtifactViewer({ artifact, onClose }) {
+  const dialogRef = useRef(null);
+  const [imageError, setImageError] = useState(false);
+  useLayoutEffect(() => {
+    dialogRef.current.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialogRef}
+      className="artifact-viewer"
+      aria-label="Artifact viewer"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+    >
+      <header className="artifact-viewer__header">
+        <span>{artifact.caption}</span>
+        <button type="button" aria-label="Close artifact viewer" onClick={() => dialogRef.current.close()}><X size={20} /></button>
+      </header>
+      {artifact.isPdf ? (
+        <iframe src={artifact.src} title={artifact.caption} />
+      ) : imageError ? (
+        <p role="status">The image could not be loaded. Open the source to view it.</p>
+      ) : (
+        <img src={artifact.src} alt={artifact.caption} onError={() => setImageError(true)} />
+      )}
+      <a href={artifact.pageUrl} target="_blank" rel="noreferrer">Open original source</a>
+    </dialog>
+  );
+}
+
+function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideName = false, collage = false }) {
+  const [artifacts, setArtifacts] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(Boolean(person.wikipedia));
+  const [nearby, setNearby] = useState(false);
+  const sectionRef = useRef(null);
+  useEffect(() => {
+    if (!person.wikipedia || !sectionRef.current) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setNearby(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, [person.wikipedia, collage]);
+  useEffect(() => {
+    let active = true;
+    if (person.wikipedia && nearby) {
+      Promise.allSettled([
+        Promise.resolve().then(() => fetchWikipediaSummary(person.wikipedia)),
+        Promise.resolve().then(() => fetchWikipediaArtifacts(person.wikipedia)),
+      ]).then(([summary, media]) => {
+        if (!active) return;
+        if (media.status === "fulfilled") setArtifacts(media.value);
+        else {
+          if (summary.status === "fulfilled" && summary.value.image) setArtifacts([summary.value.image]);
+          setError("Some Wikipedia artifacts could not be loaded.");
+        }
+        setLoading(false);
+      });
+    }
+    return () => { active = false; };
+  }, [person.wikipedia, nearby]);
+  const files = mosaicFilesByPerson.get(person.id) || [];
+  if (!isFocus && !loading && !error && !files.length && !artifacts.length) return null;
+  if (collage) {
+    return (
+      <section className="mosaic-collage__person" aria-label={`${fullName(person)} artifacts`}>
+        {isFocus && <span className="mosaic-collage__anchor" ref={focusRef} />}
+        {files.map((path, index) => {
+          const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
+          const isPdf = /\.pdf$/i.test(path);
+          const caption = `Family collection · ${fullName(person)}`;
+          return <button type="button" className="mosaic-collage__item" key={path} ref={index === 0 ? sectionRef : undefined} aria-label={`Open ${isPdf ? "document" : "photo"} of ${fullName(person)}`} onClick={() => onOpenArtifact({ src: url, pageUrl: url, caption, isPdf })}>
+            {isPdf ? <span className="mosaic-collage__document"><FileText size={36} aria-hidden="true" /></span> : <img src={url} alt="" loading="lazy" />}
+          </button>;
+        })}
+        {artifacts.map((item, index) => (
+          <button type="button" className="mosaic-collage__item" key={item.fileName} ref={!files.length && index === 0 ? sectionRef : undefined} aria-label={`Open ${item.caption || item.fileName} · ${fullName(person)}`} onClick={() => onOpenArtifact({
+            src: item.largeSrc || item.src, pageUrl: item.pageUrl, caption: item.caption || item.fileName,
+          })}>
+            <img src={item.src} alt="" loading="lazy" />
+          </button>
+        ))}
+        {loading && <div className="mosaic-collage__loading" ref={!files.length && !artifacts.length ? sectionRef : undefined} role="status" aria-label={`Loading artifacts for ${fullName(person)}`} />}
+        {error && <p className="mosaic-collage__error" role="status">{error} {fullName(person)}.</p>}
+      </section>
+    );
+  }
+  return (
+    <section className="mosaic-person" ref={(element) => {
+      sectionRef.current = element;
+      if (isFocus) focusRef.current = element;
+    }}>
+      {hideName && <h4>Photos &amp; documents</h4>}
+      {!hideName && <button type="button" className="mosaic-person__name" onClick={() => onOpen(person)}>
+        {fullName(person) || "Unknown"} <span>{lifeDates(person)}</span>
+      </button>}
+      <div className="mosaic-person__items">
+        {files.map((path) => {
+          const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
+          return <button type="button" key={path} className="mosaic-item" onClick={() => onOpenArtifact({
+            src: url, pageUrl: url, caption: `Family collection · ${fullName(person)}`, isPdf: /\.pdf$/i.test(path),
+          })}>
+            {/\.pdf$/i.test(path) ? <span className="mosaic-item__document">Document</span> : <img src={url} alt={`Photo of ${fullName(person)}`} loading="lazy" />}
+            <span>Family collection</span>
+          </button>;
+        })}
+        {artifacts.map((item) => (
+          <button type="button" key={item.fileName} className="mosaic-item" onClick={() => onOpenArtifact({
+            src: item.largeSrc || item.src, pageUrl: item.pageUrl, caption: item.caption || item.fileName,
+          })}>
+            <img src={item.src} alt={item.caption || item.fileName} loading="lazy" />
+            <span>{item.caption || item.fileName} · Wikipedia</span>
+          </button>
+        ))}
+      </div>
+      {error && <p role="status">{error}</p>}
+      {loading && <p>Loading Wikipedia artifacts…</p>}
+      {isFocus && !loading && !error && !files.length && !artifacts.length && <p>No artifacts are recorded for this person.</p>}
+    </section>
+  );
+}
+
+function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
+  const [limit, setLimit] = useState(12);
+  const [jumpPending, setJumpPending] = useState(false);
+  const [collage, setCollage] = useState(false);
+  const sentinel = useRef(null);
+  const focusRef = useRef(null);
+  const focusIndex = people.findIndex((person) => person.id === focusId);
+  const focusName = cleanName(people[focusIndex]?.first_name?.trim()) || "person";
+  useLayoutEffect(() => {
+    if (!jumpPending || !focusRef.current) return;
+    focusRef.current.scrollIntoView({ block: "start" });
+    setJumpPending(false);
+  }, [jumpPending, limit]);
+  useEffect(() => {
+    if (!sentinel.current || limit >= people.length) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit((value) => Math.min(value + 12, people.length));
+    }, { rootMargin: "400px" });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [limit, people.length]);
+  return (
+    <div className="mosaic-gallery">
+      <div className="mosaic-gallery__toolbar">
+        <div className="mosaic-gallery__modes" role="group" aria-label="Mosaic layout">
+          <button type="button" aria-pressed={!collage} onClick={() => setCollage(false)}>Gallery</button>
+          <button type="button" aria-pressed={collage} onClick={() => setCollage(true)}>Collage</button>
+        </div>
+        <button type="button" onClick={() => {
+          setLimit((value) => Math.max(value, focusIndex + 1));
+          setJumpPending(true);
+        }}>{`Jump to ${focusName}`}</button>
+      </div>
+      {people.length ? <div className={collage ? "mosaic-collage" : undefined}>{people.slice(0, limit).map((person) => (
+        <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} collage={collage} />
+      ))}</div> : <p>No photos or documents are recorded for these relatives.</p>}
+      {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
+    </div>
+  );
+}
+
+function FamousRelativeCard({ person, onOpen, isFocus }) {
+  const photo = usePersonPhoto(person);
+  const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, true);
+  return (
+    <article className="famous-card">
+      {photo.url && <img className="famous-card__photo" src={photo.url} alt={`Portrait of ${fullName(person)}`} onError={photo.onError} loading="lazy" />}
+      <div className="famous-card__body">
+        {isFocus && <p className="famous-card__focus">Focused person</p>}
+        <h3><button type="button" onClick={() => onOpen(person)}>{fullName(person)}</button></h3>
+        <p className="famous-card__dates">{lifeDates(person)}</p>
+        {summary.loading ? <p className="famous-card__note">Loading Wikipedia summary…</p>
+          : summary.error ? <p className="famous-card__note" role="status">Wikipedia summary could not be loaded.</p>
+            : summary.data?.extract && <p className="famous-card__summary">{summary.data.extract}</p>}
+        <a href={person.wikipedia} target="_blank" rel="noreferrer">Wikipedia contributors · CC BY-SA</a>
+      </div>
+    </article>
+  );
+}
+
+function FamousRelatives({ people, focusId, onOpen }) {
+  const [limit, setLimit] = useState(12);
+  const sentinel = useRef(null);
+  useEffect(() => {
+    if (!sentinel.current || limit >= people.length) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit((value) => Math.min(value + 12, people.length));
+    }, { rootMargin: "400px" });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [limit, people.length]);
+  return (
+    <div className="famous-relatives" tabIndex={0} aria-label="Famous relatives">
+      <header>
+        <h2>Famous relatives</h2>
+        <p>Recorded blood relatives with Wikipedia pages, ordered oldest to newest.</p>
+      </header>
+      {people.length ? <div className="famous-relatives__grid">
+        {people.slice(0, limit).map((person) => <FamousRelativeCard key={person.id} person={person} onOpen={onOpen} isFocus={person.id === focusId} />)}
+      </div> : <p>No recorded blood relatives have Wikipedia pages.</p>}
+      {limit < people.length && <p ref={sentinel} className="famous-card__note">Loading more relatives…</p>}
+    </div>
+  );
+}
+
+function SurnameRiver({ river, onOpen }) {
+  const [selected, setSelected] = useState(null);
+  const columnWidth = 210;
+  const nodeWidth = 146;
+  const rowHeight = 58;
+  const top = 50;
+  const height = top + Math.max(...river.groups.map((groups) => groups.length)) * rowHeight + 20;
+  const width = Math.max(columnWidth, river.groups.length * columnWidth);
+  const colors = ["#b16e59", "#49857c", "#aa7f36", "#6684ae", "#a46a91", "#748d57", "#b77445"];
+  const colorFor = (key) => {
+    let hash = 0;
+    for (const char of key) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+    return colors[hash % colors.length];
+  };
+  const position = (depth, key) => {
+    const index = river.groups[depth].findIndex((group) => group.key === key);
+    return { x: depth * columnWidth + 16, y: top + index * rowHeight };
+  };
+  return (
+    <div className="surname-river" tabIndex={0} aria-label="Surname river">
+      <header className="surname-river__header">
+        <h2>Surname River</h2>
+        <p>Birth surnames flow from the focus toward earlier generations. Select a surname to see the people in that generation.</p>
+        <p>Each person appears in their closest generation; ribbons show recorded parent links between adjacent generations. Unknown surnames are grouped together.</p>
+      </header>
+      {selected && <section className="surname-river__selection" aria-label="Selected surname">
+        <div>
+          <strong>{cleanName(selected.group.name)} · {selected.depth === 0 ? "Focus" : `Generation ${selected.depth}`}</strong>
+          <button type="button" onClick={() => setSelected(null)} aria-label="Close selected surname"><X size={16} /></button>
+        </div>
+        <div className="surname-river__people">
+          {selected.group.people.map((person) => <button key={person.id} type="button" onClick={() => onOpen(person)}>{fullName(person)} <span>{lifeDates(person)}</span></button>)}
+        </div>
+      </section>}
+      <div className="surname-river__chart" style={{ width, height }}>
+        <svg width={width} height={height} aria-hidden="true">
+          {river.links.map((link) => {
+            const from = position(link.depth, link.from);
+            const to = position(link.depth + 1, link.to);
+            const startX = from.x + nodeWidth;
+            const endX = to.x;
+            const middle = (startX + endX) / 2;
+            return <path key={JSON.stringify([link.depth, link.from, link.to])}
+              d={`M ${startX} ${from.y + 21} C ${middle} ${from.y + 21}, ${middle} ${to.y + 21}, ${endX} ${to.y + 21}`}
+              stroke={colorFor(link.to)} strokeWidth={Math.min(18, 2 + link.count * 2)} />;
+          })}
+        </svg>
+        {river.groups.map((groups, depth) => (
+          <div key={depth}>
+            <div className="surname-river__generation" style={{ left: depth * columnWidth + 16 }}>
+              {depth === 0 ? "FOCUS" : depth === 1 ? "PARENTS" : `${depth} GENERATIONS BACK`}
+            </div>
+            {groups.map((group) => {
+              const { x, y } = position(depth, group.key);
+              return <button key={group.key} type="button" className="surname-river__node"
+                style={{ left: x, top: y, borderLeftColor: colorFor(group.key) }}
+                aria-pressed={selected?.depth === depth && selected.group.key === group.key}
+                onClick={() => setSelected({ depth, group })}>
+                <strong>{cleanName(group.name)}</strong><span>{group.people.length} {group.people.length === 1 ? "person" : "people"}</span>
+              </button>;
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DiscoveryPeople({ people, onOpen }) {
+  return <div className="discovery__people">{people.map((person) => (
+    <button type="button" key={person.id} onClick={() => onOpen(person)}>{fullName(person)} <span>{lifeDates(person)}</span></button>
+  ))}</div>;
+}
+
+function HistoricalContext({ people, onOpen }) {
+  const events = HISTORICAL_EVENTS.map((event) => ({ ...event, people: peopleDuringYear(people, event.year) }))
+    .filter((event) => event.people.length);
+  return <div className="discovery" tabIndex={0} aria-label="Historical context">
+    <h2>Historical context</h2>
+    <p>Selected historical events alongside recorded blood relatives whose birth and death years span the event year. Dates may be approximate; appearing here does not imply they witnessed an event.</p>
+    {events.length ? events.map((event) => <details className="discovery__card" key={event.year}>
+      <summary><strong>{event.year} · {event.title}</strong><span>{event.people.length} {event.people.length === 1 ? "person" : "people"}</span></summary>
+      <p><a href={event.url} target="_blank" rel="noreferrer">Read about this event on Wikipedia</a></p>
+      <DiscoveryPeople people={event.people.sort(birthOrder)} onOpen={onOpen} />
+    </details>) : <p>No events match relatives with recorded birth and death years.</p>}
+  </div>;
+}
+
+function NameOrigins({ people, onOpen }) {
+  const [field, setField] = useState("first_name");
+  const groups = useMemo(() => namePatterns(people, field), [people, field]);
+  return <div className="discovery" tabIndex={0} aria-label="Name origins">
+    <h2>Name origins &amp; patterns</h2>
+    <p>Explore names in your recorded blood relatives. Names are grouped without regard to capitalization; surnames use birth names. These patterns do not establish linguistic origins.</p>
+    <div className="discovery__controls" role="group" aria-label="Name type">
+      <button type="button" aria-pressed={field === "first_name"} onClick={() => setField("first_name")}>First names</button>
+      <button type="button" aria-pressed={field === "last_name"} onClick={() => setField("last_name")}>Surnames</button>
+    </div>
+    {groups.length ? groups.map((group) => <details className="discovery__card" key={group.name.toLocaleLowerCase()}>
+      <summary><strong>{cleanName(group.name)}</strong><span>{group.people.length} {group.people.length === 1 ? "person" : "people"}</span></summary>
+      <DiscoveryPeople people={[...group.people].sort(birthOrder)} onOpen={onOpen} />
+    </details>) : <p>No names are recorded.</p>}
+  </div>;
+}
+
+function AnniversarySpotlight({ people, peopleById, marriages, onOpen }) {
+  const today = new Date();
+  const [month, setMonth] = useState(today.getMonth() + 1);
+  const [day, setDay] = useState(today.getDate());
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const maxDay = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  const { birthdays, weddings } = anniversaryEvents(people, peopleById, marriages, month, day);
+  return <div className="discovery" tabIndex={0} aria-label="Anniversary spotlight">
+    <h2>Anniversary spotlight</h2>
+    <p>Birthdays and wedding anniversaries of recorded blood relatives. Dates require a recorded month and day.</p>
+    <div className="discovery__controls">
+      <label>Month <select value={month} onChange={(event) => {
+        const next = Number(event.target.value);
+        setMonth(next);
+        setDay((value) => Math.min(value, [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][next - 1]));
+      }}>{monthNames.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}</select></label>
+      <label>Day <select value={day} onChange={(event) => setDay(Number(event.target.value))}>
+        {Array.from({ length: maxDay }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
+      </select></label>
+    </div>
+    <section className="discovery__card"><h3>Birthdays</h3>
+      {birthdays.length ? <DiscoveryPeople people={[...birthdays].sort(birthOrder)} onOpen={onOpen} /> : <p>No birthdays recorded for this date.</p>}
+    </section>
+    <section className="discovery__card"><h3>Wedding anniversaries</h3>
+      {weddings.length ? weddings.map(({ index, marriage, partners }) => <div key={index} className="discovery__wedding">
+        <DiscoveryPeople people={partners} onOpen={onOpen} />
+        {!partners.length && <span>Names not recorded</span>}
+        <span>{marriage.year ? `Married ${marriage.year}` : "Marriage year not recorded"}</span>
+      </div>) : <p>No wedding anniversaries recorded for this date.</p>}
+    </section>
+  </div>;
+}
+
+function WikipediaArticleText({ html, isFocus, biography = false }) {
+  const sections = useMemo(() => {
+    const document = new DOMParser().parseFromString(html, "text/html");
+    document.querySelectorAll("script, style, .mw-editsection, .infobox, #toc, .toc, .mw-table-of-contents").forEach((element) => element.remove());
+    const result = [];
+    function visit(element) {
+      const tag = element.tagName.toLowerCase();
+      if (/^h[1-6]$/.test(tag) || ["p", "li", "dt", "dd", "table", "blockquote", "pre"].includes(tag)) {
+        const text = element.textContent.replace(/\s+/g, " ").trim();
+        if (text) result.push({ tag, text });
+        return;
+      }
+      Array.from(element.children).forEach(visit);
+    }
+    Array.from(document.body.children).forEach(visit);
+    return groupArticleSections(result, {
+      collapseAll: !isFocus && !biography,
+      skipLead: !isFocus || biography,
+      excludeInitiallyClosed: biography,
+    });
+  }, [html, isFocus, biography]);
+  function renderSections(items) {
+    return items.map((item, index) => (
+      item.type === "section"
+        ? <details key={index} open={item.defaultOpen} className={`storybook-chapter__section storybook-chapter__heading--h${item.level}`}>
+          <summary>{item.title}</summary>
+          {renderSections(item.children)}
+        </details>
+        : <p key={index}>{item.text}</p>
+    ));
+  }
+  return (
+    <div className="storybook-chapter__article">
+      {sections.length ? renderSections(sections) : <p>No article sections are available.</p>}
+    </div>
+  );
+}
+
+function StoryChapterBody({ person, relationship, isFocus, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+  const photo = usePersonPhoto(person);
+  const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, Boolean(person.wikipedia));
+  const article = useWikipediaRequest(fetchWikipediaFullArticle, person.wikipedia, Boolean(person.wikipedia));
+  const events = [];
+  const locationName = (id) => {
+    const location = locationsById.get(id);
+    return location ? formatLocation(location) : "";
+  };
+  for (const [prefix, label] of [["birth", "Born"], ["death", "Died"]]) {
+    const date = formatPersonDate(person, prefix);
+    const location = locationName(person[`${prefix}_location_id`]);
+    if (date !== "Unknown" || location) events.push({ key: prefix, label, date, location });
+  }
+  const weddings = marriages.filter((marriage) => marriage.husband === person.id || marriage.wife === person.id);
+  return (
+    <>
+      <div className="storybook-chapter__intro">
+        {photo.url && <img className="storybook-chapter__photo" src={photo.url} alt={`Portrait of ${fullName(person)}`} onError={photo.onError} loading="lazy" />}
+        <div>
+          <p className="storybook-chapter__relation">{relationship}</p>
+          <h3><button type="button" onClick={() => onOpen(person)}>{fullName(person) || "Unknown"}</button></h3>
+          <p className="storybook-chapter__dates">{lifeDates(person)}</p>
+          {person.description && <p>{person.description}</p>}
+        </div>
+      </div>
+      {(events.length > 0 || weddings.length > 0) && (
+        <ul className="storybook-events">
+          {events.filter((event) => event.key === "birth").map((event) => (
+            <li key={event.key}><strong>{event.label}</strong>{event.date !== "Unknown" && ` · ${event.date}`}{event.location && ` · ${event.location}`}</li>
+          ))}
+          {weddings.map((wedding, index) => {
+            const spouse = peopleById.get(wedding.husband === person.id ? wedding.wife : wedding.husband);
+            const date = formatPersonDate({ marriage_year: wedding.year, marriage_month: wedding.month, marriage_day: wedding.day }, "marriage");
+            const location = locationName(wedding.location_id);
+            return <li key={index}><strong>Marriage</strong>{spouse && <> · <button type="button" onClick={() => onOpen(spouse)}>{fullName(spouse)}</button></>}{date !== "Unknown" && ` · ${date}`}{location && ` · ${location}`}</li>;
+          })}
+          {events.filter((event) => event.key === "death").map((event) => (
+            <li key={event.key}><strong>{event.label}</strong>{event.date !== "Unknown" && ` · ${event.date}`}{event.location && ` · ${event.location}`}</li>
+          ))}
+        </ul>
+      )}
+      {[person.father_id, person.mother_id].some((id) => peopleById.has(id)) && (
+        <p className="storybook-chapter__parents">
+          Parents: {[...new Set([person.father_id, person.mother_id])]
+            .map((id) => peopleById.get(id)).filter(Boolean).map((parent, index) => (
+              <span key={parent.id}>{index > 0 && " · "}<button type="button" onClick={() => onOpen(parent)}>{fullName(parent)}</button></span>
+            ))}
+        </p>
+      )}
+      {person.wikipedia && (summary.loading
+        ? <p className="storybook-chapter__note">Loading Wikipedia summary…</p>
+        : summary.error
+          ? <p className="storybook-chapter__note" role="status">Wikipedia summary could not be loaded.</p>
+          : summary.data?.extract && <div className="storybook-chapter__summary">
+            <p>{summary.data.extract}</p>
+            <a href={person.wikipedia} target="_blank" rel="noreferrer">Wikipedia contributors · CC BY-SA</a>
+          </div>)}
+      {person.wikipedia && (
+        <section className="storybook-chapter__full-article">
+          <h4>Wikipedia article</h4>
+          {article.loading ? <p role="status">Loading full Wikipedia article…</p>
+            : article.error ? <p role="status">The full Wikipedia article could not be loaded. <a href={person.wikipedia} target="_blank" rel="noreferrer">Read it on Wikipedia</a>.</p>
+              : <WikipediaArticleText html={article.data} isFocus={isFocus} />}
+          {!article.loading && !article.error && <p className="storybook-chapter__article-source">
+            <a href={person.wikipedia} target="_blank" rel="noreferrer">Wikipedia contributors · CC BY-SA</a>
+          </p>}
+        </section>
+      )}
+      {(person.wikipedia || mosaicFilesByPerson.has(person.id)) && (
+        <div className="storybook-chapter__artifacts">
+          <MosaicPerson person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} hideName />
+        </div>
+      )}
+      {!events.length && !weddings.length && !person.description && !person.wikipedia && !photo.url && (
+        <p className="storybook-chapter__note">No life events or photos are recorded yet.</p>
+      )}
+    </>
+  );
+}
+
+function StoryChapter({ person, ...props }) {
+  const [visible, setVisible] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <article className="storybook-chapter" ref={ref}>
+      {visible ? <StoryChapterBody person={person} {...props} /> : <p className="storybook-chapter__note">{fullName(person)}</p>}
+    </article>
+  );
+}
+
+function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
+  const [storyAvailable, setStoryAvailable] = useState(false);
+  const ancestors = storyAvailable ? filterStoryGenerations(story.ancestors) : story.ancestors;
+  const descendants = storyAvailable ? filterStoryGenerations(story.descendants) : story.descendants;
+  const chapterProps = { peopleById, locationsById, marriages, onOpen, onOpenArtifact };
+  const renderGenerations = (generations, direction) => generations.map(({ depth, people }) => (
+    <div key={depth}>
+      <h3>{direction === "ancestor" ? `${depth} generations back` : `${depth} generations down`}</h3>
+      {people.map((person) => <StoryChapter key={person.id} person={person}
+        relationship={storyRelationship(direction === "ancestor" ? depth : -depth, person.gender)} {...chapterProps} />)}
+    </div>
+  ));
+  return (
+    <div className="storybook" tabIndex={0} aria-label="Family storybook">
+      <div className="storybook__inner">
+        <header className="storybook__cover">
+          <p>THE FAMILY REGISTER</p>
+          <h2>A Family Story</h2>
+          <p>The family of {fullName(story.focus)}</p>
+        </header>
+        <div className="storybook-filter">
+          <div className="storybook-filter__choices" role="group" aria-label="Storybook filter">
+            <button type="button" aria-pressed={!storyAvailable} onClick={() => setStoryAvailable(false)}>All</button>
+            <button type="button" aria-pressed={storyAvailable} onClick={() => setStoryAvailable(true)}>Story Available</button>
+          </div>
+          <details className="storybook-filter__info">
+            <summary aria-label="About Story Available">i</summary>
+            <p>Filters to only persons with biographies available from Family Records or Wikipedia.</p>
+          </details>
+        </div>
+        <section className="storybook-generation">
+          <h2>Part I: {fullName(story.focus)}</h2>
+          <StoryChapter person={story.focus} relationship="Focused person" isFocus {...chapterProps} />
+        </section>
+        <section className="storybook-generation">
+          <h2>Part II: Immediate Family</h2>
+          {story.immediate.length ? story.immediate.map(({ person, relationships }) => (
+            <StoryChapter key={person.id} person={person} relationship={relationships.join(" · ")} {...chapterProps} />
+          )) : <p className="storybook-chapter__note">No immediate family is recorded.</p>}
+        </section>
+        <section className="storybook-generation">
+          <h2>Part III: Ancestors</h2>
+          {ancestors.length ? renderGenerations(ancestors, "ancestor") : <p className="storybook-chapter__note">{storyAvailable ? "No other ancestors with stories are recorded." : "No other ancestors are recorded."}</p>}
+        </section>
+        <section className="storybook-generation">
+          <h2>Part IV: Descendants</h2>
+          {descendants.length ? renderGenerations(descendants, "descendant") : <p className="storybook-chapter__note">{storyAvailable ? "No other descendants with stories are recorded." : "No other descendants are recorded."}</p>}
+        </section>
+        <p className="storybook__end">End of the recorded story</p>
+      </div>
+    </div>
+  );
+}
+
 function PersonCard({ node, isRoot, onOpen }) {
   const person = node.person;
   const label = fullName(person);
   const nameParts = chartNameParts(person);
-  const [photoState, setPhotoState] = useState({
-    personId: person.id,
-    extension: "jpg",
-    available: true,
-  });
-  const photo = photoState.personId === person.id
-    ? photoState
-    : { personId: person.id, extension: "jpg", available: true };
-  const hasPhoto = photo.available;
+  const photo = usePersonPhoto(person);
+  const hasPhoto = Boolean(photo.url);
   const photoId = `ancestor-photo-${String(node.key).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-  const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photo.extension}`;
   const nameX = hasPhoto ? 62 : 14;
   const nameWidth = NODE_WIDTH - nameX - 14;
   const givenLine = nameParts.fullGiven || nameParts.surnameLine || "Unknown";
   const surnameLine = nameParts.fullGiven ? nameParts.surnameLine : "";
   const givenWidth = Math.min(nameWidth, givenLine.length * 6.2);
   const surnameWidth = Math.min(nameWidth, surnameLine.length * 6.2);
-
-  function onPhotoError() {
-    setPhotoState((current) => {
-      const currentPhoto = current.personId === person.id
-        ? current
-        : { personId: person.id, extension: "jpg", available: true };
-      return currentPhoto.extension === "jpg"
-        ? { ...currentPhoto, extension: "png" }
-        : { ...currentPhoto, available: false };
-    });
-  }
 
   return (
     <g
@@ -1082,14 +1654,14 @@ function PersonCard({ node, isRoot, onOpen }) {
           </defs>
           <image
             className="ancestor-node__photo"
-            href={photoUrl}
+            href={photo.url}
             x="8"
             y="16"
             width="46"
             height="52"
             preserveAspectRatio="xMidYMid slice"
             clipPath={`url(#${photoId})`}
-            onError={onPhotoError}
+            onError={photo.onError}
           />
           <rect className="ancestor-node__photo-frame" x="8" y="16" width="46" height="52" rx="6" />
         </>
@@ -1110,6 +1682,121 @@ function PersonCard({ node, isRoot, onOpen }) {
         {isRoot ? "FOCUS" : node.side?.toUpperCase()}
       </text>
     </g>
+  );
+}
+
+const WIKIPEDIA_TABS = [["summary", "Summary"], ["biography", "Biography"], ["artifacts", "Artifacts"]];
+
+function useWikipediaRequest(load, link, enabled) {
+  const [state, setState] = useState({ link: "", data: null, error: "" });
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let active = true;
+    setState({ link: "", data: null, error: "" });
+    Promise.resolve()
+      .then(() => load(link))
+      .then(
+        (data) => { if (active) setState({ link, data, error: "" }); },
+        (error) => { if (active) setState({ link, data: null, error: error.message || "Wikipedia content could not be loaded." }); },
+      );
+    return () => { active = false; };
+  }, [load, link, enabled]);
+
+  return { ...state, loading: state.link !== link };
+}
+
+function WikipediaPersonSection({ person, onOpenArtifact }) {
+  const [tab, setTab] = useState("summary");
+  const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, true);
+  const article = useWikipediaRequest(fetchWikipediaFullArticle, person.wikipedia, tab === "biography");
+  const artifacts = useWikipediaRequest(fetchWikipediaArtifacts, person.wikipedia, tab === "artifacts");
+  const request = tab === "summary" ? summary : tab === "biography" ? article : artifacts;
+
+  function onTabKeyDown(event) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const index = WIKIPEDIA_TABS.findIndex(([id]) => id === tab);
+    const next = WIKIPEDIA_TABS[(index + (event.key === "ArrowRight" ? 1 : -1) + WIKIPEDIA_TABS.length) % WIKIPEDIA_TABS.length][0];
+    setTab(next);
+    document.getElementById(`wikipedia-tab-${next}`)?.focus();
+  }
+
+  let page;
+  try {
+    page = getWikipediaPage(person.wikipedia);
+  } catch {
+    page = null;
+  }
+
+  return (
+    <section className="ancestor-person-panel__section ancestor-wikipedia" aria-label="Wikipedia information">
+      <h3>Wikipedia</h3>
+      <div className="ancestor-wikipedia__tabs" role="tablist" aria-label="Wikipedia information">
+        {WIKIPEDIA_TABS.map(([id, label]) => (
+          <button
+            type="button"
+            key={id}
+            id={`wikipedia-tab-${id}`}
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls="wikipedia-tabpanel"
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+            onKeyDown={onTabKeyDown}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        id="wikipedia-tabpanel"
+        className="ancestor-wikipedia__content"
+        role="tabpanel"
+        aria-labelledby={`wikipedia-tab-${tab}`}
+        aria-live="polite"
+        tabIndex={0}
+      >
+        {request.loading ? (
+          <p>Loading Wikipedia information…</p>
+        ) : request.error ? (
+          <p role="status">{request.error}</p>
+        ) : tab === "summary" ? (
+          summary.data.extract ? (
+            <>
+              {summary.data.description && <p className="ancestor-wikipedia__description">{summary.data.description}</p>}
+              <p>{summary.data.extract}</p>
+            </>
+          ) : (
+            <p>No summary is available for this article.</p>
+          )
+        ) : tab === "biography" ? (
+          <WikipediaArticleText html={article.data} biography />
+        ) : artifacts.data.length ? (
+          <ul className="ancestor-wikipedia__artifacts">
+            {artifacts.data.map((item) => (
+              <li key={item.fileName}>
+                <button type="button" onClick={() => onOpenArtifact({
+                  src: item.largeSrc || item.src, pageUrl: item.pageUrl, caption: item.caption || item.fileName,
+                })}>
+                  <img src={item.src} alt={item.caption || item.fileName} loading="lazy" />
+                  <span>{item.caption || item.fileName.replace(/\.[^.]+$/, "")}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No photos or documents are available for this article.</p>
+        )}
+      </div>
+      {page && (
+        <p className="ancestor-wikipedia__attribution">
+          <a href={page.articleUrl} target="_blank" rel="noreferrer">Wikipedia contributors</a>
+          {" · "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA</a>
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -1628,10 +2315,8 @@ function FanChart({ chart, scale, onOpen }) {
   });
 }
 
-function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
-  const [photoExtension, setPhotoExtension] = useState("jpg");
-  const [hasPhoto, setHasPhoto] = useState(true);
-  const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photoExtension}`;
+function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, onOpen, onOpenArtifact }) {
+  const photo = usePersonPhoto(person);
   const centerName = cleanName(person.first_name?.trim())
     || cleanName(person.last_name?.trim())
     || cleanName(person.married_name?.trim())
@@ -1651,11 +2336,21 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
       || (person.mother_id && candidate.mother_id === person.mother_id)
     ))
     .sort(birthOrder);
-
-  function onPhotoError() {
-    if (photoExtension === "jpg") setPhotoExtension("png");
-    else setHasPhoto(false);
-  }
+  const spouseById = new Map();
+  marriages.forEach((marriage) => {
+    const spouseId = marriage.husband === person.id
+      ? marriage.wife
+      : marriage.wife === person.id
+        ? marriage.husband
+        : "";
+    if (!spouseId || spouseId === person.id || !peopleById.has(spouseId)) return;
+    if (!spouseById.has(spouseId)) spouseById.set(spouseId, []);
+    const date = formatPersonDate(marriage, "marriage");
+    if (date !== "Unknown" && !spouseById.get(spouseId).includes(date)) spouseById.get(spouseId).push(date);
+  });
+  const spouses = [...spouseById.entries()]
+    .map(([id, dates]) => ({ person: peopleById.get(id), dates }))
+    .sort((a, b) => birthOrder(a.person, b.person));
 
   return (
     <aside className="ancestor-person-panel" aria-label={`Details for ${fullName(person)}`}>
@@ -1667,14 +2362,19 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
         {`Center Chart on ${centerName}`}
       </button>
       <div className="ancestor-person-panel__identity">
-        {hasPhoto && (
-          <img
-            className="ancestor-person-panel__photo"
-            src={photoUrl}
-            alt={`Portrait of ${fullName(person)}`}
-            onError={onPhotoError}
-          />
-        )}
+        {photo.url && (() => {
+          const image = (
+            <img
+              className="ancestor-person-panel__photo"
+              src={photo.url}
+              alt={`Portrait of ${fullName(person)}`}
+              onError={photo.onError}
+            />
+          );
+          return photo.pageUrl
+            ? <a href={photo.pageUrl} target="_blank" rel="noreferrer" title="Photo source on Wikipedia">{image}</a>
+            : image;
+        })()}
         <div>
           <h2>{fullName(person)}</h2>
           <p>{person.gender === "F" ? "Female" : person.gender === "M" ? "Male" : "Person"}</p>
@@ -1692,6 +2392,20 @@ function PersonDetailsPanel({ person, peopleById, onClose, onCenter, onOpen }) {
         <section className="ancestor-person-panel__section">
           <h3>About</h3>
           <p>{person.description}</p>
+        </section>
+      )}
+      {String(person.wikipedia || "").trim() && <WikipediaPersonSection person={person} onOpenArtifact={onOpenArtifact} />}
+      {spouses.length > 0 && (
+        <section className="ancestor-person-panel__section">
+          <h3>Spouse{spouses.length === 1 ? "" : "s"}</h3>
+          <div className="ancestor-person-panel__parents">
+            {spouses.map(({ person: spouse, dates }) => (
+              <button type="button" key={spouse.id} onClick={() => onOpen(spouse)}>
+                <strong>{fullName(spouse)}</strong>
+                <span>{dates.length ? dates.join(" · ") : lifeDates(spouse)}</span>
+              </button>
+            ))}
+          </div>
         </section>
       )}
       {parents.length > 0 && (
@@ -1787,11 +2501,13 @@ export default function AncestorWeb() {
   const [migrationYear, setMigrationYear] = useState(null);
   const [stylePreset, setStylePreset] = useState("midnight");
   const [detailsId, setDetailsId] = useState("");
+  const [selectedArtifact, setSelectedArtifact] = useState(null);
   const [selectedTimelineEvent, setSelectedTimelineEvent] = useState(null);
   const [selectedMapCluster, setSelectedMapCluster] = useState(null);
   const [focusHistory, setFocusHistory] = useState([]);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
   const [dragging, setDragging] = useState(false);
@@ -1818,6 +2534,7 @@ export default function AncestorWeb() {
             id: String(person.id).trim(),
             father_id: String(person.father_id || "").trim(),
             mother_id: String(person.mother_id || "").trim(),
+            wikipedia: String(person.wikipedia || "").trim(),
           }));
         if (!cleanPeople.length) throw new Error("The people register contains no records.");
         const cleanMarriages = marriageRows.map((marriage) => ({
@@ -1835,7 +2552,8 @@ export default function AncestorWeb() {
         setPeople(cleanPeople);
         setMarriages(cleanMarriages);
         setLocations(cleanLocations);
-        setSelectedId(cleanPeople[0].id);
+        const linkedId = new URLSearchParams(window.location.search).get("id");
+        setSelectedId(cleanPeople.some((person) => person.id === linkedId) ? linkedId : cleanPeople[0].id);
       } catch (error) {
         if (active) setLoadError(`The family register could not be loaded. ${error.message}`);
       }
@@ -1866,6 +2584,34 @@ export default function AncestorWeb() {
     () => selectedPerson ? buildFan(selectedPerson, peopleById) : null,
     [selectedPerson, peopleById],
   );
+  const mosaic = useMemo(
+    () => selectedPerson && viewMode === "mosaic"
+      ? collectBloodRelatives(selectedPerson, peopleById)
+        .filter((person) => person.id === selectedId || person.wikipedia || mosaicFilesByPerson.has(person.id))
+        .sort(birthOrder)
+      : null,
+    [selectedPerson, selectedId, peopleById, viewMode],
+  );
+  const famous = useMemo(
+    () => selectedPerson && viewMode === "famous"
+      ? collectWikipediaRelatives(selectedPerson, peopleById).sort(birthOrder)
+      : null,
+    [selectedPerson, peopleById, viewMode],
+  );
+  const storybook = useMemo(
+    () => selectedPerson && viewMode === "storybook" ? buildStoryParts(selectedPerson, peopleById, marriages) : null,
+    [selectedPerson, peopleById, marriages, viewMode],
+  );
+  const surnameRiver = useMemo(
+    () => selectedPerson && viewMode === "surname-river" ? buildSurnameRiver(selectedPerson, peopleById) : null,
+    [selectedPerson, peopleById, viewMode],
+  );
+  const discoveryView = ["historical-context", "name-origins", "anniversaries"].includes(viewMode);
+  const discoveryPeople = useMemo(
+    () => selectedPerson && discoveryView ? collectBloodRelatives(selectedPerson, peopleById) : null,
+    [selectedPerson, peopleById, discoveryView],
+  );
+  const scrollView = discoveryView || viewMode === "mosaic" || viewMode === "storybook" || viewMode === "famous" || viewMode === "surname-river";
   const timeline = useMemo(
     () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
     [selectedPerson, peopleById, marriages],
@@ -1882,14 +2628,35 @@ export default function AncestorWeb() {
     () => viewMode === "map" ? buildMapClusters(mapEvents, locationsById, view.scale) : null,
     [mapEvents, locationsById, view.scale, viewMode],
   );
-  const activeLayout = viewMode === "fan"
+  const activeLayout = viewMode === "storybook"
+    ? storybook
+    : discoveryView
+    ? discoveryPeople
+    : viewMode === "surname-river"
+    ? surnameRiver
+    : viewMode === "famous"
+    ? famous
+    : viewMode === "mosaic"
+    ? mosaic
+    : viewMode === "fan"
     ? fan
     : viewMode === "timeline"
       ? timeline
       : viewMode === "map"
         ? MAP_LAYOUT
         : web;
-  const knownPeople = viewMode === "fan"
+  const knownPeople = viewMode === "storybook"
+    ? storybook ? storybook.immediate.length + [...storybook.ancestors, ...storybook.descendants]
+      .reduce((count, generation) => count + generation.people.length, 0) : 0
+    : discoveryView
+    ? Math.max(0, (discoveryPeople?.length || 0) - 1)
+    : viewMode === "surname-river"
+    ? (surnameRiver?.peopleCount || 1) - 1
+    : viewMode === "famous"
+    ? famous?.length || 0
+    : viewMode === "mosaic"
+    ? mosaic?.filter((person) => person.wikipedia || mosaicFilesByPerson.has(person.id)).length || 0
+    : viewMode === "fan"
     ? fan?.knownAncestors || 0
     : viewMode === "timeline"
       ? Math.max(0, (timeline?.peopleCount || 0) - 1)
@@ -1908,7 +2675,7 @@ export default function AncestorWeb() {
   useEffect(() => {
     if (!detailsPerson && !selectedTimelineEvent && !selectedMapCluster) return undefined;
     function closeDetails(event) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !selectedArtifact) {
         setDetailsId("");
         setSelectedTimelineEvent(null);
         setSelectedMapCluster(null);
@@ -1916,7 +2683,16 @@ export default function AncestorWeb() {
     }
     document.addEventListener("keydown", closeDetails);
     return () => document.removeEventListener("keydown", closeDetails);
-  }, [detailsPerson, selectedTimelineEvent, selectedMapCluster]);
+  }, [detailsPerson, selectedTimelineEvent, selectedMapCluster, selectedArtifact]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    function closeMenu(event) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("keydown", closeMenu);
+    return () => document.removeEventListener("keydown", closeMenu);
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!timeline) return;
@@ -1949,7 +2725,7 @@ export default function AncestorWeb() {
 
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
-    if (!container || !activeLayout) return;
+    if (!container || !activeLayout || scrollView) return;
     if (viewMode === "timeline") {
       setView({
         scale: TIMELINE_INITIAL_SCALE,
@@ -1981,12 +2757,24 @@ export default function AncestorWeb() {
       (container.clientHeight - 80) / fitHeight,
       1,
     );
+    // Fitting the whole web on a phone is unreadable, so start on the focus person instead.
+    const root = viewMode === "web" && !showAll && window.matchMedia(PHONE_QUERY).matches
+      ? web.rows.flat().find((node) => node.kind === "root")
+      : null;
+    if (root && scale < PHONE_WEB_SCALE) {
+      setView({
+        scale: PHONE_WEB_SCALE,
+        x: container.clientWidth / 2 - root.x * PHONE_WEB_SCALE,
+        y: container.clientHeight * (belowGenerations ? 0.5 : 0.75) - root.y * PHONE_WEB_SCALE,
+      });
+      return;
+    }
     setView({
       scale,
       x: container.clientWidth / 2 - (activeLayout.width / 2) * scale,
       y: container.clientHeight / 2 - (activeLayout.height / 2) * scale,
     });
-  }, [activeLayout, fan, timeline, viewMode]);
+  }, [activeLayout, fan, timeline, web, belowGenerations, viewMode, scrollView]);
 
   useEffect(() => {
     fitView();
@@ -2070,6 +2858,7 @@ export default function AncestorWeb() {
     const year = Number(timelineYear);
     const container = containerRef.current;
     if (!timeline || !container || !Number.isInteger(year) || year < timeline.minYear || year > timeline.maxYear) return;
+    setMenuOpen(false);
     setTimelineCursorYear(year);
     setView((current) => ({
       ...current,
@@ -2249,6 +3038,7 @@ export default function AncestorWeb() {
               placeholder="Search the family register"
               disabled={!people.length || Boolean(loadError)}
               onFocus={() => {
+                setMenuOpen(false);
                 setQuery("");
                 setSearchOpen(true);
               }}
@@ -2258,8 +3048,13 @@ export default function AncestorWeb() {
               }}
               onKeyDown={(event) => {
                 if (event.key === "Escape") setSearchOpen(false);
-                if (event.key === "Enter" && results[0]) centerPerson(results[0].id);
+                if (event.key === "Enter" && results[0]) {
+                  centerPerson(results[0].id);
+                  event.currentTarget.blur();
+                }
               }}
+              // Phone keyboards can leave the page shifted up after closing.
+              onBlur={() => window.scrollTo(0, 0)}
             />
             <ChevronDown size={16} aria-hidden="true" />
           </div>
@@ -2275,7 +3070,21 @@ export default function AncestorWeb() {
           )}
         </div>
 
-        <div className="ancestor-toolbar-secondary">
+        <button
+          type="button"
+          className="ancestor-menu-button"
+          aria-expanded={menuOpen}
+          aria-controls="ancestor-menu"
+          onClick={() => {
+            setSearchOpen(false);
+            setMenuOpen((open) => !open);
+          }}
+        >
+          {menuOpen ? <X size={17} aria-hidden="true" /> : <Menu size={17} aria-hidden="true" />} Menu
+        </button>
+        {menuOpen && <div className="ancestor-menu-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
+
+        <div id="ancestor-menu" className={`ancestor-toolbar-secondary${menuOpen ? " ancestor-toolbar-secondary--open" : ""}`}>
           {viewMode === "web" ? (
             <div className="ancestor-web-depth-controls">
               <div className="ancestor-generation-control">
@@ -2307,6 +3116,26 @@ export default function AncestorWeb() {
                 />
                 <span>Show siblings only</span>
               </label>
+            </div>
+          ) : viewMode === "mosaic" ? (
+            <div className="ancestor-depth">
+              <div><label>FAMILY MOSAIC</label><p>Photos and documents from blood relatives</p></div>
+            </div>
+          ) : viewMode === "famous" ? (
+            <div className="ancestor-depth">
+              <div><label>FAMOUS RELATIVES</label><p>Blood relatives with Wikipedia pages</p></div>
+            </div>
+          ) : viewMode === "surname-river" ? (
+            <div className="ancestor-depth">
+              <div><label>SURNAME RIVER</label><p>Birth surnames across ancestral generations</p></div>
+            </div>
+          ) : discoveryView ? (
+            <div className="ancestor-depth">
+              <div><label>FAMILY DISCOVERY</label><p>Explore recorded blood relatives</p></div>
+            </div>
+          ) : viewMode === "storybook" ? (
+            <div className="ancestor-depth">
+              <div><label>FAMILY STORYBOOK</label><p>Follow your ancestors through the generations</p></div>
             </div>
           ) : viewMode === "fan" ? (
             <div className="ancestor-depth">
@@ -2341,9 +3170,18 @@ export default function AncestorWeb() {
           <div className="ancestor-toolbar-actions">
             <div className="ancestor-view-control">
               <label>VIEW</label>
-              <div className="ancestor-view-options" role="group" aria-label="Family history view">
+              <div className="ancestor-view-options" role="group" aria-label="Family history view" onClick={(event) => {
+                if (event.target.closest("button")) setMenuOpen(false);
+              }}>
                 <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
                 <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
+                <button type="button" aria-pressed={viewMode === "mosaic"} onClick={() => setViewMode("mosaic")}>Mosaic</button>
+                <button type="button" aria-pressed={viewMode === "famous"} onClick={() => setViewMode("famous")}>Famous relatives</button>
+                <button type="button" aria-pressed={viewMode === "surname-river"} onClick={() => setViewMode("surname-river")}>Surname river</button>
+                <button type="button" aria-pressed={viewMode === "historical-context"} onClick={() => setViewMode("historical-context")}>Historical context</button>
+                <button type="button" aria-pressed={viewMode === "name-origins"} onClick={() => setViewMode("name-origins")}>Name origins</button>
+                <button type="button" aria-pressed={viewMode === "anniversaries"} onClick={() => setViewMode("anniversaries")}>Anniversary spotlight</button>
+                <button type="button" aria-pressed={viewMode === "storybook"} onClick={() => setViewMode("storybook")}>Storybook</button>
                 <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
                 <button type="button" aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
               </div>
@@ -2352,7 +3190,10 @@ export default function AncestorWeb() {
               className="ancestor-focus-back"
               type="button"
               disabled={!focusHistory.length}
-              onClick={goBackToPreviousFocus}
+              onClick={() => {
+                setMenuOpen(false);
+                goBackToPreviousFocus();
+              }}
               aria-label={focusHistory.length ? `Return to ${fullName(peopleById.get(focusHistory[focusHistory.length - 1]))}` : "No previous chart focus"}
             >
               <ArrowLeft size={14} /> Back
@@ -2371,13 +3212,21 @@ export default function AncestorWeb() {
           <span className="ancestor-count">
             <strong>{viewMode === "map" ? map.mappedEventCount : knownPeople}</strong> {viewMode === "map"
               ? "mapped events"
-              : viewMode === "fan"
+              : viewMode === "famous"
+                ? "people with Wikipedia pages"
+              : viewMode === "mosaic"
+                ? "relatives with possible artifacts"
+                : viewMode === "fan" || viewMode === "surname-river"
                 ? "known ancestors"
                 : "known relatives"}
             <span className="ancestor-count-divider">·</span>
             {viewMode === "map"
               ? `${map.mappedPlaceCount} locations · ${map.unmappedEventCount} not mapped`
-              : viewMode === "fan"
+              : viewMode === "mosaic" || viewMode === "famous"
+                ? "all recorded generations"
+                : viewMode === "storybook" || viewMode === "surname-river" || discoveryView
+                  ? "all recorded generations"
+                : viewMode === "fan"
                 ? `${fan.maxDepth} generations back`
                 : viewMode === "timeline"
                   ? `${timeline.minYear}–Present`
@@ -2389,13 +3238,13 @@ export default function AncestorWeb() {
       <section
         className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson || selectedTimelineEvent || selectedMapCluster ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
-        aria-label={viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onClickCapture={onCanvasClickCapture}
-        onWheel={onWheel}
+        aria-label={discoveryView ? "Family discovery view" : viewMode === "surname-river" ? "Surname river view" : viewMode === "famous" ? "Famous relatives view" : viewMode === "storybook" ? "Interactive family storybook" : viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
+        onPointerDown={scrollView ? undefined : onPointerDown}
+        onPointerMove={scrollView ? undefined : onPointerMove}
+        onPointerUp={scrollView ? undefined : onPointerUp}
+        onPointerCancel={scrollView ? undefined : onPointerUp}
+        onClickCapture={scrollView ? undefined : onCanvasClickCapture}
+        onWheel={scrollView ? undefined : onWheel}
       >
         {loadError ? (
           <div className="ancestor-message ancestor-message--error" role="alert">{loadError}</div>
@@ -2403,12 +3252,28 @@ export default function AncestorWeb() {
           <div className="ancestor-message">Loading family records…</div>
         ) : (
           <>
-            <svg
+            {viewMode === "storybook" ? (
+              <Storybook key={selectedId} story={storybook} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} />
+            ) : viewMode === "historical-context" ? (
+              <HistoricalContext key={selectedId} people={discoveryPeople} onOpen={openPersonDetails} />
+            ) : viewMode === "name-origins" ? (
+              <NameOrigins key={selectedId} people={discoveryPeople} onOpen={openPersonDetails} />
+            ) : viewMode === "anniversaries" ? (
+              <AnniversarySpotlight key={selectedId} people={discoveryPeople} peopleById={peopleById} marriages={marriages} onOpen={openPersonDetails} />
+            ) : viewMode === "surname-river" ? (
+              <SurnameRiver key={selectedId} river={surnameRiver} onOpen={openPersonDetails} />
+            ) : viewMode === "famous" ? (
+              <FamousRelatives key={selectedId} people={famous} focusId={selectedId} onOpen={openPersonDetails} />
+            ) : viewMode === "mosaic" ? (
+              <MosaicGallery key={selectedId} people={mosaic} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} focusId={selectedId} />
+            ) : <svg
               className="ancestor-svg"
               width="100%"
               height="100%"
               role="img"
-              aria-label={`${viewMode === "fan"
+              aria-label={`${viewMode === "mosaic"
+                ? "Ancestor mosaic"
+                : viewMode === "fan"
                 ? "Ancestor fan chart"
                 : viewMode === "timeline"
                   ? "Family life timeline"
@@ -2495,7 +3360,7 @@ export default function AncestorWeb() {
                   </>
                 )}
               </g>
-            </svg>
+            </svg>}
             {viewMode === "timeline" && (
               <TimelineYearAxis
                 view={view}
@@ -2520,9 +3385,11 @@ export default function AncestorWeb() {
                 </div>
               </>
             )}
-            <div className="ancestor-canvas-hint">
+            {!scrollView && <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
-              {viewMode === "fan"
+              {viewMode === "mosaic"
+                ? "Each group is a generation"
+                : viewMode === "fan"
                 ? "Each ring is a generation"
                 : viewMode === "timeline"
                   ? "Birth, marriage & death by year"
@@ -2530,14 +3397,16 @@ export default function AncestorWeb() {
                     ? "Select a cluster for events · drag to pan"
                     : "Parents above · children below"}
               <span>·</span> Click a person for details
-            </div>
-            <div className="ancestor-zoom" aria-label="Zoom controls">
+            </div>}
+            {!scrollView && <div className="ancestor-zoom" aria-label="Zoom controls">
               <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
               <span>{Math.round(view.scale * 100)}%</span>
               <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
               <button
                 type="button"
-                aria-label={viewMode === "fan"
+                aria-label={viewMode === "mosaic"
+                  ? "Fit ancestor mosaic to view"
+                  : viewMode === "fan"
                   ? "Fit all ancestors to view"
                   : viewMode === "timeline"
                     ? "Center on focused person"
@@ -2548,15 +3417,17 @@ export default function AncestorWeb() {
               >
                 <ArrowDownLeft size={16} />
               </button>
-            </div>
+            </div>}
             {detailsPerson && (
               <PersonDetailsPanel
                 key={detailsPerson.id}
                 person={detailsPerson}
                 peopleById={peopleById}
+                marriages={marriages}
                 onClose={() => setDetailsId("")}
                 onCenter={centerPerson}
                 onOpen={openPersonDetails}
+                onOpenArtifact={setSelectedArtifact}
               />
             )}
             {selectedTimelineEvent && (
@@ -2578,13 +3449,16 @@ export default function AncestorWeb() {
           </>
         )}
       </section>
-      <footer className="ancestor-footer">
+      {selectedArtifact && <ArtifactViewer artifact={selectedArtifact} onClose={() => setSelectedArtifact(null)} />}
+      <footer className={`ancestor-footer${viewMode === "timeline" || viewMode === "map" ? " ancestor-footer--legend" : ""}`}>
         {viewMode === "map" && migrationYear !== null ? (
           <>
             <span><i className="ancestor-legend-trace ancestor-legend-trace--father" /> Father's branch</span>
             <span><i className="ancestor-legend-trace ancestor-legend-trace--mother" /> Mother's branch</span>
             <span><i className="ancestor-legend-dot ancestor-legend-dot--migration" /> Event locations</span>
           </>
+        ) : scrollView ? (
+          <span>Family collection · Wikipedia artifacts</span>
         ) : viewMode === "timeline" || viewMode === "map" ? (
           <>
             <span><i className="ancestor-legend-dot ancestor-legend-dot--birth" /> Birth</span>
@@ -2595,7 +3469,7 @@ export default function AncestorWeb() {
         ) : (
           <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
         )}
-        <span className="ancestor-footer-tip">Drag to move <b>·</b> Scroll to zoom</span>
+        <span className="ancestor-footer-tip">{scrollView ? "Scroll to explore" : <>Drag to move <b>·</b> Scroll to zoom</>}</span>
       </footer>
     </main>
   );
