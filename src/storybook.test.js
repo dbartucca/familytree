@@ -53,3 +53,26 @@ test("groups article sections by heading level and sets their initial states", (
   assert.equal(sections[4].defaultOpen, false);
   assert.equal(sections[5].defaultOpen, true);
 });
+
+test("omits family tree and ancestry sections with their subsections", () => {
+  const sections = groupArticleSections([
+    { tag: "p", text: "Introduction" },
+    { tag: "h2", text: "Family" },
+    { tag: "h3", text: "Royal FAMILY   TREE" },
+    { tag: "p", text: "Hidden tree" },
+    { tag: "h4", text: "Descendants" },
+    { tag: "p", text: "Hidden descendants" },
+    { tag: "h3", text: "Marriage" },
+    { tag: "p", text: "Retained" },
+    { tag: "h2", text: " AnCeStRy " },
+    { tag: "p", text: "Hidden ancestry" },
+    { tag: "h2", text: "Ancestry research" },
+    { tag: "p", text: "Retained research" },
+  ]);
+  assert.equal(sections[0].text, "Introduction");
+  assert.deepEqual(sections[1].children.map((item) => item.title), ["Marriage"]);
+  assert.equal(sections[1].children[0].children[0].text, "Retained");
+  assert.equal(sections[2].title, "Ancestry research");
+  assert.equal(sections[2].children[0].text, "Retained research");
+  assert.equal(sections.length, 3);
+});

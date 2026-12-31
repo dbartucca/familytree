@@ -54,5 +54,13 @@ export function groupArticleSections(blocks) {
     stack[stack.length - 1].children.push(section);
     stack.push(section);
   }
-  return root.children;
+  function filterSections(children) {
+    return children.flatMap((item) => {
+      if (item.type !== "section") return [item];
+      const title = item.title.trim().replace(/\s+/g, " ").toLowerCase();
+      if (title.includes("family tree") || title === "ancestry") return [];
+      return [{ ...item, children: filterSections(item.children) }];
+    });
+  }
+  return filterSections(root.children);
 }

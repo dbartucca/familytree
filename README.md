@@ -20,3 +20,4 @@ When the focused person has a Wikipedia link, their chapter also displays the
 full article's text and section headings; other chapters retain their summaries.
 Article sections can be expanded or collapsed. References, Sources, Further
 Reading, and External Links start collapsed; other sections start expanded.
+Sections titled Ancestry or containing “family tree” are omitted.
