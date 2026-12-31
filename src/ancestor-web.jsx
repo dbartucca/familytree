@@ -1138,6 +1138,7 @@ function MosaicGallery({ people, onOpen, focusId }) {
   const sentinel = useRef(null);
   const focusRef = useRef(null);
   const focusIndex = people.findIndex((person) => person.id === focusId);
+  const focusName = cleanName(people[focusIndex]?.first_name?.trim()) || "person";
   useLayoutEffect(() => {
     if (!jumpPending || !focusRef.current) return;
     focusRef.current.scrollIntoView({ block: "start" });
@@ -1157,7 +1158,7 @@ function MosaicGallery({ people, onOpen, focusId }) {
         <button type="button" onClick={() => {
           setLimit((value) => Math.max(value, focusIndex + 1));
           setJumpPending(true);
-        }}>Jump to focused person</button>
+        }}>{`Jump to ${focusName}`}</button>
       </div>
       {people.length ? people.slice(0, limit).map((person) => (
         <MosaicPerson key={person.id} person={person} onOpen={onOpen} isFocus={person.id === focusId} focusRef={focusRef} />
