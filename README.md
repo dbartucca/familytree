@@ -16,3 +16,5 @@ generation. Scroll through their life events, locations, portraits, Wikipedia
 summaries, and available artifacts, with each person's relationship to the focus;
 select a name for their person card.
 Shared ancestors appear once, in their closest generation.
+When the focused person has a Wikipedia link, their chapter also displays the
+full article's text and section headings; other chapters retain their summaries.

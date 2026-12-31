@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Papa from "papaparse";
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
-import { fetchWikipediaArtifacts, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
+import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives } from "./mosaic.js";
 import { buildStoryGenerations, storyRelationship } from "./storybook.js";
 import photoFiles from "virtual:family-photos";
@@ -1206,9 +1206,38 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   );
 }
 
+function WikipediaArticleText({ html }) {
+  const blocks = useMemo(() => {
+    const document = new DOMParser().parseFromString(html, "text/html");
+    document.querySelectorAll("script, style, .mw-editsection").forEach((element) => element.remove());
+    const result = [];
+    function visit(element) {
+      const tag = element.tagName.toLowerCase();
+      if (/^h[1-6]$/.test(tag) || ["p", "li", "dt", "dd", "table", "blockquote", "pre"].includes(tag)) {
+        const text = element.textContent.replace(/\s+/g, " ").trim();
+        if (text) result.push({ tag, text });
+        return;
+      }
+      Array.from(element.children).forEach(visit);
+    }
+    Array.from(document.body.children).forEach(visit);
+    return result;
+  }, [html]);
+  return (
+    <div className="storybook-chapter__article">
+      {blocks.length ? blocks.map((block, index) => (
+        /^h[1-6]$/.test(block.tag)
+          ? <h4 key={index} className={`storybook-chapter__heading--${block.tag}`}>{block.text}</h4>
+          : <p key={index}>{block.text}</p>
+      )) : <p>No article text is available.</p>}
+    </div>
+  );
+}
+
 function StoryChapterBody({ person, depth, peopleById, locationsById, marriages, onOpen, onOpenArtifact }) {
   const photo = usePersonPhoto(person);
   const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, Boolean(person.wikipedia));
+  const article = useWikipediaRequest(fetchWikipediaFullArticle, person.wikipedia, depth === 0 && Boolean(person.wikipedia));
   const events = [];
   const locationName = (id) => {
     const location = locationsById.get(id);
@@ -1263,6 +1292,17 @@ function StoryChapterBody({ person, depth, peopleById, locationsById, marriages,
             <p>{summary.data.extract}</p>
             <a href={person.wikipedia} target="_blank" rel="noreferrer">Wikipedia contributors · CC BY-SA</a>
           </div>)}
+      {depth === 0 && person.wikipedia && (
+        <section className="storybook-chapter__full-article">
+          <h4>Wikipedia article</h4>
+          {article.loading ? <p role="status">Loading full Wikipedia article…</p>
+            : article.error ? <p role="status">The full Wikipedia article could not be loaded. <a href={person.wikipedia} target="_blank" rel="noreferrer">Read it on Wikipedia</a>.</p>
+              : <WikipediaArticleText html={article.data} />}
+          {!article.loading && !article.error && <p className="storybook-chapter__article-source">
+            <a href={person.wikipedia} target="_blank" rel="noreferrer">Wikipedia contributors · CC BY-SA</a>
+          </p>}
+        </section>
+      )}
       {(person.wikipedia || mosaicFilesByPerson.has(person.id)) && (
         <div className="storybook-chapter__artifacts">
           <MosaicPerson person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} hideName />

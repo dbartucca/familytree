@@ -1,6 +1,7 @@
 const MAX_CONCURRENT_REQUESTS = 4;
 const summaryCache = new Map();
 const mediaCache = new Map();
+const articleCache = new Map();
 const queue = [];
 let activeRequests = 0;
 
@@ -85,6 +86,23 @@ export function fetchWikipediaSummary(link) {
       };
     }
     return { description: result.description || "", extract: result.extract || "", image };
+  });
+}
+
+export function fetchWikipediaFullArticle(link) {
+  const page = getWikipediaPage(link);
+  return cached(articleCache, page.articleUrl, async () => {
+    const params = new URLSearchParams({
+      action: "parse", page: page.title, prop: "text", format: "json", formatversion: "2", origin: "*",
+    });
+    const response = await fetch(`https://${page.host}/w/api.php?${params}`, {
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error(`Wikipedia article request failed (${response.status}).`);
+    const result = await response.json();
+    if (result.error) throw new Error(result.error.info || "Wikipedia article could not be loaded.");
+    if (typeof result.parse?.text !== "string") throw new Error("Wikipedia article content is missing.");
+    return result.parse.text;
   });
 }
 
