@@ -8,3 +8,5 @@ select a name for details, or open an item to see its source. Local files in
 `public/photos/` or `public/data/photos/` are associated with a person by ID
 (for example `300.jpg`, `300_family.png`, or `300-record.pdf`); Wikipedia
 artifacts are loaded as you browse.
+The gallery is ordered by birth date (unknown dates last); use **Jump to focused
+person** to go directly to their artifacts or their place in the gallery.

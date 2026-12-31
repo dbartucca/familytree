@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
@@ -1065,13 +1065,26 @@ photoFiles.forEach((file) => {
   mosaicFilesByPerson.get(file.id).push(file.path);
 });
 
-function MosaicPerson({ person, onOpen }) {
+function MosaicPerson({ person, onOpen, isFocus, focusRef }) {
   const [artifacts, setArtifacts] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(Boolean(person.wikipedia));
+  const [nearby, setNearby] = useState(false);
+  const sectionRef = useRef(null);
+  useEffect(() => {
+    if (!person.wikipedia || !sectionRef.current) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setNearby(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "400px" });
+    observer.observe(sectionRef.current);
+    return () => observer.disconnect();
+  }, [person.wikipedia]);
   useEffect(() => {
     let active = true;
-    if (person.wikipedia) {
+    if (person.wikipedia && nearby) {
       Promise.allSettled([
         Promise.resolve().then(() => fetchWikipediaSummary(person.wikipedia)),
         Promise.resolve().then(() => fetchWikipediaArtifacts(person.wikipedia)),
@@ -1086,11 +1099,14 @@ function MosaicPerson({ person, onOpen }) {
       });
     }
     return () => { active = false; };
-  }, [person.wikipedia]);
+  }, [person.wikipedia, nearby]);
   const files = mosaicFilesByPerson.get(person.id) || [];
-  if (!loading && !error && !files.length && !artifacts.length) return null;
+  if (!isFocus && !loading && !error && !files.length && !artifacts.length) return null;
   return (
-    <section className="mosaic-person">
+    <section className="mosaic-person" ref={(element) => {
+      sectionRef.current = element;
+      if (isFocus) focusRef.current = element;
+    }}>
       <button type="button" className="mosaic-person__name" onClick={() => onOpen(person)}>
         {fullName(person) || "Unknown"} <span>{lifeDates(person)}</span>
       </button>
@@ -1111,13 +1127,22 @@ function MosaicPerson({ person, onOpen }) {
       </div>
       {error && <p role="status">{error}</p>}
       {loading && <p>Loading Wikipedia artifacts…</p>}
+      {isFocus && !loading && !error && !files.length && !artifacts.length && <p>No artifacts are recorded for this person.</p>}
     </section>
   );
 }
 
-function MosaicGallery({ people, onOpen }) {
+function MosaicGallery({ people, onOpen, focusId }) {
   const [limit, setLimit] = useState(12);
+  const [jumpPending, setJumpPending] = useState(false);
   const sentinel = useRef(null);
+  const focusRef = useRef(null);
+  const focusIndex = people.findIndex((person) => person.id === focusId);
+  useLayoutEffect(() => {
+    if (!jumpPending || !focusRef.current) return;
+    focusRef.current.scrollIntoView({ block: "start" });
+    setJumpPending(false);
+  }, [jumpPending, limit]);
   useEffect(() => {
     if (!sentinel.current || limit >= people.length) return undefined;
     const observer = new IntersectionObserver(([entry]) => {
@@ -1128,8 +1153,14 @@ function MosaicGallery({ people, onOpen }) {
   }, [limit, people.length]);
   return (
     <div className="mosaic-gallery">
+      <div className="mosaic-gallery__toolbar">
+        <button type="button" onClick={() => {
+          setLimit((value) => Math.max(value, focusIndex + 1));
+          setJumpPending(true);
+        }}>Jump to focused person</button>
+      </div>
       {people.length ? people.slice(0, limit).map((person) => (
-        <MosaicPerson key={person.id} person={person} onOpen={onOpen} />
+        <MosaicPerson key={person.id} person={person} onOpen={onOpen} isFocus={person.id === focusId} focusRef={focusRef} />
       )) : <p>No photos or documents are recorded for these relatives.</p>}
       {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
     </div>
@@ -2100,10 +2131,10 @@ export default function AncestorWeb() {
   const mosaic = useMemo(
     () => selectedPerson && viewMode === "mosaic"
       ? collectBloodRelatives(selectedPerson, peopleById)
-        .filter((person) => person.wikipedia || mosaicFilesByPerson.has(person.id))
-        .sort((a, b) => Number(mosaicFilesByPerson.has(b.id)) - Number(mosaicFilesByPerson.has(a.id)) || birthOrder(a, b))
+        .filter((person) => person.id === selectedId || person.wikipedia || mosaicFilesByPerson.has(person.id))
+        .sort(birthOrder)
       : null,
-    [selectedPerson, peopleById, viewMode],
+    [selectedPerson, selectedId, peopleById, viewMode],
   );
   const timeline = useMemo(
     () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
@@ -2131,7 +2162,7 @@ export default function AncestorWeb() {
         ? MAP_LAYOUT
         : web;
   const knownPeople = viewMode === "mosaic"
-    ? mosaic?.length || 0
+    ? mosaic?.filter((person) => person.wikipedia || mosaicFilesByPerson.has(person.id)).length || 0
     : viewMode === "fan"
     ? fan?.knownAncestors || 0
     : viewMode === "timeline"
@@ -2656,7 +2687,7 @@ export default function AncestorWeb() {
         ) : (
           <>
             {viewMode === "mosaic" ? (
-              <MosaicGallery key={selectedId} people={mosaic} onOpen={openPersonDetails} />
+              <MosaicGallery key={selectedId} people={mosaic} onOpen={openPersonDetails} focusId={selectedId} />
             ) : <svg
               className="ancestor-svg"
               width="100%"
