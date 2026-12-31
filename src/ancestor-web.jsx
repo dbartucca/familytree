@@ -2635,6 +2635,15 @@ export default function AncestorWeb() {
     return () => { active = false; };
   }, []);
 
+  // Keep the address bar shareable. replaceState leaves the browser's Back button alone.
+  useEffect(() => {
+    if (!selectedId) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", viewMode === "web" ? "tree" : viewMode);
+    url.searchParams.set("id", selectedId);
+    window.history.replaceState(window.history.state, "", url);
+  }, [selectedId, viewMode]);
+
   useEffect(() => {
     function closeSearch(event) {
       if (!searchRef.current?.contains(event.target)) setSearchOpen(false);

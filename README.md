@@ -62,4 +62,5 @@ sections.
 Add `id` to open the site on a person and `view` to pick the view, for example
 `?view=mosaic&id=4`. The views are `tree`, `mosaic`, `storybook`, `famous`,
 `timeline`, `fan`, `surname-river`, `historical-context`, `name-origins`,
-`anniversaries`, and `map`. An unknown view opens the tree.
+`anniversaries`, and `map`. An unknown view opens the tree. The address bar
+updates as you change the centered person or view, so it can be copied and shared.
