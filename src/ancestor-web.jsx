@@ -1182,6 +1182,11 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
       </section>
     );
   }
+  // In Storybook a lone photo is already the chapter portrait. The empty section
+  // stays so Wikipedia artifacts still load when it scrolls into view.
+  if (hideName && (loading || (files.length + artifacts.length <= 1 && !files.some((path) => /\.pdf$/i.test(path))))) {
+    return <section className="mosaic-person" ref={sectionRef} />;
+  }
   return (
     <section className="mosaic-person" ref={(element) => {
       sectionRef.current = element;
