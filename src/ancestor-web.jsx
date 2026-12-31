@@ -1237,6 +1237,10 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   }, [limit, people.length]);
   return (
     <div className="mosaic-gallery">
+      {people.length ? <div className={collage ? "mosaic-collage" : undefined}>{people.slice(0, limit).map((person) => (
+        <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} collage={collage} />
+      ))}</div> : <p>No photos or documents are recorded for these relatives.</p>}
+      {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
       <div className="mosaic-gallery__toolbar">
         <div className="mosaic-gallery__modes" role="group" aria-label="Mosaic layout">
           <button type="button" aria-pressed={!collage} onClick={() => setCollage(false)}>Gallery</button>
@@ -1247,10 +1251,6 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
           setJumpPending(true);
         }}>{`Jump to ${focusName}`}</button>
       </div>
-      {people.length ? <div className={collage ? "mosaic-collage" : undefined}>{people.slice(0, limit).map((person) => (
-        <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} collage={collage} />
-      ))}</div> : <p>No photos or documents are recorded for these relatives.</p>}
-      {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
     </div>
   );
 }

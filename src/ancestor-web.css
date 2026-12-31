@@ -227,10 +227,11 @@ button, input { font: inherit; }
 .ancestor-node__detail { fill: var(--brass); font: 8px var(--font-mono); letter-spacing: .08em; }
 .ancestor-node__photo { pointer-events: none; }
 .ancestor-node__photo-frame { fill: none; stroke: var(--node-border); stroke-width: 1; pointer-events: none; }
-.mosaic-gallery { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; cursor: auto; padding: 24px clamp(16px, 4vw, 48px) 48px; }
-.mosaic-gallery__toolbar { position: sticky; top: -24px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; background: var(--canvas); }
-.mosaic-gallery__modes { display: flex; gap: 4px; }
-.mosaic-gallery__toolbar button { padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; }
+.mosaic-gallery { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; cursor: auto; padding: 12px clamp(16px, 4vw, 48px) 48px; }
+/* Floats at the bottom so it takes no room from the photos. */
+.mosaic-gallery__toolbar { position: sticky; bottom: -38px; z-index: 2; display: flex; align-items: center; gap: 2px; width: max-content; max-width: 100%; margin: 12px auto 0; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.mosaic-gallery__modes { display: flex; gap: 2px; }
+.mosaic-gallery__toolbar button { overflow: hidden; height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .mosaic-gallery__modes button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
 .mosaic-gallery__toolbar button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .mosaic-person { margin-bottom: 28px; scroll-margin-top: 90px; }
