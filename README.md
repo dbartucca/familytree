@@ -42,7 +42,8 @@ The Storybook view has four parts: the focused person, immediate family
 Relatives appear once, with immediate family first and other ancestors and
 descendants grouped by their closest generation. Scroll through life events,
 locations, portraits, Wikipedia summaries, article sections, and artifacts;
-select a name for their person card.
+select a name for their person card. A floating bar at the bottom jumps to any
+of the four parts.
 Use **Story Available** to show only ancestors and descendants with a family
 record biography or Wikipedia link; the focused person and immediate family
 remain visible.

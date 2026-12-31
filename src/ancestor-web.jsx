@@ -1588,24 +1588,36 @@ function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpen
         relationship={storyRelationship(direction === "ancestor" ? depth : -depth, person.gender)} {...chapterProps} />)}
     </div>
   ));
+  const scrollerRef = useRef(null);
+  const stopHolding = useRef(null);
+  useEffect(() => () => stopHolding.current?.(), []);
+  // Chapters load as they near the screen, so hold the chosen part in place until the reader moves.
+  const jumpToPart = (index) => {
+    stopHolding.current?.();
+    const scroller = scrollerRef.current;
+    const part = scroller.querySelectorAll(".storybook-generation")[index];
+    const align = () => part.scrollIntoView({ block: "start" });
+    const observer = new ResizeObserver(align);
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"];
+    const stop = () => {
+      observer.disconnect();
+      clearTimeout(timer);
+      events.forEach((name) => scroller.removeEventListener(name, stop));
+    };
+    const timer = setTimeout(stop, 4000);
+    events.forEach((name) => scroller.addEventListener(name, stop, { passive: true }));
+    stopHolding.current = stop;
+    align();
+    observer.observe(scroller.firstElementChild);
+  };
   return (
-    <div className="storybook" tabIndex={0} aria-label="Family storybook">
+    <div className="storybook" ref={scrollerRef} tabIndex={0} aria-label="Family storybook">
       <div className="storybook__inner">
         <header className="storybook__cover">
           <p>THE FAMILY REGISTER</p>
           <h2>A Family Story</h2>
           <p>The family of {fullName(story.focus)}</p>
         </header>
-        <div className="storybook-filter">
-          <div className="storybook-filter__choices" role="group" aria-label="Storybook filter">
-            <button type="button" aria-pressed={!storyAvailable} onClick={() => setStoryAvailable(false)}>All</button>
-            <button type="button" aria-pressed={storyAvailable} onClick={() => setStoryAvailable(true)}>Story Available</button>
-          </div>
-          <details className="storybook-filter__info">
-            <summary aria-label="About Story Available">i</summary>
-            <p>Filters to only persons with biographies available from Family Records or Wikipedia.</p>
-          </details>
-        </div>
         <section className="storybook-generation">
           <h2>Part I: {fullName(story.focus)}</h2>
           <StoryChapter person={story.focus} relationship="Focused person" isFocus {...chapterProps} />
@@ -1625,6 +1637,23 @@ function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpen
           {descendants.length ? renderGenerations(descendants, "descendant") : <p className="storybook-chapter__note">{storyAvailable ? "No other descendants with stories are recorded." : "No other descendants are recorded."}</p>}
         </section>
         <p className="storybook__end">End of the recorded story</p>
+      </div>
+      <div className="storybook-toolbar">
+        <div className="storybook-toolbar__group">
+          <div className="storybook-toolbar__group" role="group" aria-label="Storybook filter">
+            <button type="button" aria-pressed={!storyAvailable} onClick={() => setStoryAvailable(false)}>All</button>
+            <button type="button" aria-pressed={storyAvailable} onClick={() => setStoryAvailable(true)}>Story Available</button>
+          </div>
+          <details className="storybook-filter__info">
+            <summary aria-label="About Story Available">i</summary>
+            <p>Filters to only persons with biographies available from Family Records or Wikipedia.</p>
+          </details>
+        </div>
+        <div className="storybook-toolbar__group" role="group" aria-label="Jump to part">
+          {["I", "II", "III", "IV"].map((numeral, index) => (
+            <button type="button" key={numeral} onClick={() => jumpToPart(index)}>Part {numeral}</button>
+          ))}
+        </div>
       </div>
     </div>
   );
