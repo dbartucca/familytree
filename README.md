@@ -56,3 +56,10 @@ Person cards with Wikipedia links also provide a **Biography** tab between
 Summary and Artifacts. It shows the article sections that start expanded in
 the focused person's Storybook, without the lead summary or normally collapsed
 sections.
+
+## Links
+
+Add `id` to open the site on a person and `view` to pick the view, for example
+`?view=mosaic&id=4`. The views are `web`, `fan`, `mosaic`, `famous`,
+`surname-river`, `historical-context`, `name-origins`, `anniversaries`,
+`storybook`, `timeline`, and `map`. An unknown view opens the web.

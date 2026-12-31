@@ -28,6 +28,8 @@ const TIMELINE_EVENT_CARD_HEIGHT = 58;
 const TIMELINE_LANE_GAP = 82;
 const TIMELINE_INITIAL_SCALE = 1.3;
 const PHONE_WEB_SCALE = 0.7;
+// Values accepted by the ?view= link parameter.
+const VIEW_MODES = ["web", "fan", "mosaic", "famous", "surname-river", "historical-context", "name-origins", "anniversaries", "storybook", "timeline", "map"];
 // Keep in step with the phone media query in ancestor-web.css.
 const PHONE_QUERY = "(max-width: 700px), (max-height: 500px) and (pointer: coarse)";
 const MAP_WIDTH = 1200;
@@ -2556,7 +2558,10 @@ export default function AncestorWeb() {
   const [aboveGenerations, setAboveGenerations] = useState(3);
   const [belowGenerations, setBelowGenerations] = useState(0);
   const [showSiblings, setShowSiblings] = useState(false);
-  const [viewMode, setViewMode] = useState("web");
+  const [viewMode, setViewMode] = useState(() => {
+    const linkedView = new URLSearchParams(window.location.search).get("view")?.toLowerCase();
+    return VIEW_MODES.includes(linkedView) ? linkedView : "web";
+  });
   const [timelineYear, setTimelineYear] = useState("");
   const [timelineCursorYear, setTimelineCursorYear] = useState(new Date().getFullYear());
   const [migrationPlaying, setMigrationPlaying] = useState(false);
