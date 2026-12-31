@@ -19,5 +19,5 @@ Shared ancestors appear once, in their closest generation.
 When the focused person has a Wikipedia link, their chapter also displays the
 full article's text and section headings; other chapters retain their summaries.
 Article sections can be expanded or collapsed. References, Sources, Further
-Reading, and External Links start collapsed; other sections start expanded.
-Sections titled Ancestry or containing “family tree” are omitted.
+Reading, External Links, and Footnotes start collapsed; other sections start expanded.
+Contents, Ancestry, and sections containing “family tree” are omitted.

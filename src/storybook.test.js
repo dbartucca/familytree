@@ -40,6 +40,8 @@ test("groups article sections by heading level and sets their initial states", (
     { tag: "p", text: "A source" },
     { tag: "h2", text: "Further   Reading" },
     { tag: "h2", text: "external LINKS" },
+    { tag: "h2", text: "fOoTnOtEs" },
+    { tag: "p", text: "Footnote" },
     { tag: "h2", text: "Other sources" },
   ]);
   assert.equal(sections[0].text, "Introduction");
@@ -51,7 +53,9 @@ test("groups article sections by heading level and sets their initial states", (
   assert.equal(sections[2].children[0].children[0].text, "A source");
   assert.equal(sections[3].defaultOpen, false);
   assert.equal(sections[4].defaultOpen, false);
-  assert.equal(sections[5].defaultOpen, true);
+  assert.equal(sections[5].defaultOpen, false);
+  assert.equal(sections[5].children[0].text, "Footnote");
+  assert.equal(sections[6].defaultOpen, true);
 });
 
 test("omits family tree and ancestry sections with their subsections", () => {
@@ -66,6 +70,10 @@ test("omits family tree and ancestry sections with their subsections", () => {
     { tag: "p", text: "Retained" },
     { tag: "h2", text: " AnCeStRy " },
     { tag: "p", text: "Hidden ancestry" },
+    { tag: "h2", text: " cOnTeNtS " },
+    { tag: "p", text: "Hidden contents" },
+    { tag: "h3", text: "Contents subsection" },
+    { tag: "p", text: "Hidden entry" },
     { tag: "h2", text: "Ancestry research" },
     { tag: "p", text: "Retained research" },
   ]);

@@ -34,7 +34,7 @@ export function storyRelationship(depth, gender) {
 export function groupArticleSections(blocks) {
   const root = { children: [] };
   const stack = [{ level: 0, children: root.children }];
-  const initiallyClosed = new Set(["references", "sources", "further reading", "external links"]);
+  const initiallyClosed = new Set(["references", "sources", "further reading", "external links", "footnotes"]);
 
   for (const block of blocks) {
     const heading = /^h([1-6])$/.exec(block.tag);
@@ -58,7 +58,7 @@ export function groupArticleSections(blocks) {
     return children.flatMap((item) => {
       if (item.type !== "section") return [item];
       const title = item.title.trim().replace(/\s+/g, " ").toLowerCase();
-      if (title.includes("family tree") || title === "ancestry") return [];
+      if (title.includes("family tree") || title === "ancestry" || title === "contents") return [];
       return [{ ...item, children: filterSections(item.children) }];
     });
   }
