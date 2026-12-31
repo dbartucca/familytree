@@ -2,6 +2,9 @@
 
 [![Deploy to GitHub Pages](https://github.com/dbartucca/familytree/actions/workflows/deploy.yml/badge.svg)](https://github.com/dbartucca/familytree/actions/workflows/deploy.yml)
 
-The Mosaic view groups the focused person and their known ancestors by generation.
-Choose an ancestry depth, zoom or drag to explore, and select a portrait for details.
-An ancestor appearing in multiple branches is shown once, in their closest generation.
+The Mosaic view collects photos and documents for the focused person's recorded
+blood relatives, including cousins, across all generations. Scroll to load more,
+select a name for details, or open an item to see its source. Local files in
+`public/photos/` or `public/data/photos/` are associated with a person by ID
+(for example `300.jpg`, `300_family.png`, or `300-record.pdf`); Wikipedia
+artifacts are loaded as you browse.

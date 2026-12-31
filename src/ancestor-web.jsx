@@ -3,7 +3,8 @@ import Papa from "papaparse";
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
-import { buildMosaic, MOSAIC_CARD_HEIGHT, MOSAIC_CARD_WIDTH } from "./mosaic.js";
+import { collectBloodRelatives } from "./mosaic.js";
+import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
 const PHOTOS_BASE = `${import.meta.env.BASE_URL}photos/`;
@@ -1058,42 +1059,80 @@ function usePersonPhoto(person) {
   return { url, pageUrl: current.wikipedia?.pageUrl || "", onError };
 }
 
-function MosaicCard({ node, isRoot, onOpen }) {
-  const { person, x, y } = node;
-  const photo = usePersonPhoto(person);
-  const clipId = `mosaic-photo-${person.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-  const initials = [person.first_name, person.last_name || person.married_name]
-    .filter(Boolean).map((part) => part.trim().charAt(0).toUpperCase()).join("") || "?";
-  const label = fullName(person) || "Unknown";
-  return (
-    <g
-      className={`ancestor-mosaic-card${isRoot ? " ancestor-mosaic-card--root" : ""}`}
-      transform={`translate(${x} ${y})`}
-      role="button"
-      tabIndex={0}
-      aria-label={`View details for ${label}`}
-      onClick={() => onOpen(person)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onOpen(person);
+const mosaicFilesByPerson = new Map();
+photoFiles.forEach((file) => {
+  if (!mosaicFilesByPerson.has(file.id)) mosaicFilesByPerson.set(file.id, []);
+  mosaicFilesByPerson.get(file.id).push(file.path);
+});
+
+function MosaicPerson({ person, onOpen }) {
+  const [artifacts, setArtifacts] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(Boolean(person.wikipedia));
+  useEffect(() => {
+    let active = true;
+    if (person.wikipedia) {
+      Promise.allSettled([
+        Promise.resolve().then(() => fetchWikipediaSummary(person.wikipedia)),
+        Promise.resolve().then(() => fetchWikipediaArtifacts(person.wikipedia)),
+      ]).then(([summary, media]) => {
+        if (!active) return;
+        if (media.status === "fulfilled") setArtifacts(media.value);
+        else {
+          if (summary.status === "fulfilled" && summary.value.image) setArtifacts([summary.value.image]);
+          setError("Some Wikipedia artifacts could not be loaded.");
         }
-      }}
-    >
-      <rect className="ancestor-mosaic-card__frame" width={MOSAIC_CARD_WIDTH} height={MOSAIC_CARD_HEIGHT} rx="8" />
-      <defs><clipPath id={clipId}><rect x="6" y="6" width="114" height="106" rx="4" /></clipPath></defs>
-      <rect className="ancestor-mosaic-card__placeholder" x="6" y="6" width="114" height="106" rx="4" />
-      {photo.url ? (
-        <image href={photo.url} x="6" y="6" width="114" height="106" preserveAspectRatio="xMidYMid slice"
-          clipPath={`url(#${clipId})`} onError={photo.onError} />
-      ) : (
-        <text className="ancestor-mosaic-card__initials" x="63" y="69" textAnchor="middle">{initials}</text>
-      )}
-      <text className="ancestor-mosaic-card__name" x="63" y="130" textAnchor="middle">
-        {label.length > 19 ? `${label.slice(0, 18)}…` : label}
-      </text>
-      <text className="ancestor-mosaic-card__dates" x="63" y="148" textAnchor="middle">{lifeDates(person)}</text>
-    </g>
+        setLoading(false);
+      });
+    }
+    return () => { active = false; };
+  }, [person.wikipedia]);
+  const files = mosaicFilesByPerson.get(person.id) || [];
+  if (!loading && !error && !files.length && !artifacts.length) return null;
+  return (
+    <section className="mosaic-person">
+      <button type="button" className="mosaic-person__name" onClick={() => onOpen(person)}>
+        {fullName(person) || "Unknown"} <span>{lifeDates(person)}</span>
+      </button>
+      <div className="mosaic-person__items">
+        {files.map((path) => {
+          const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
+          return <a key={path} href={url} target="_blank" rel="noreferrer" className="mosaic-item">
+            {/\.pdf$/i.test(path) ? <span className="mosaic-item__document">Document</span> : <img src={url} alt={`Photo of ${fullName(person)}`} loading="lazy" />}
+            <span>Family collection</span>
+          </a>;
+        })}
+        {artifacts.map((item) => (
+          <a key={item.fileName} href={item.pageUrl} target="_blank" rel="noreferrer" className="mosaic-item">
+            <img src={item.src} alt={item.caption || item.fileName} loading="lazy" />
+            <span>{item.caption || item.fileName} · Wikipedia</span>
+          </a>
+        ))}
+      </div>
+      {error && <p role="status">{error}</p>}
+      {loading && <p>Loading Wikipedia artifacts…</p>}
+    </section>
+  );
+}
+
+function MosaicGallery({ people, onOpen }) {
+  const [limit, setLimit] = useState(12);
+  const sentinel = useRef(null);
+  useEffect(() => {
+    if (!sentinel.current || limit >= people.length) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit((value) => Math.min(value + 12, people.length));
+    }, { rootMargin: "400px" });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [limit, people.length]);
+  return (
+    <div className="mosaic-gallery">
+      {people.length ? people.slice(0, limit).map((person) => (
+        <MosaicPerson key={person.id} person={person} onOpen={onOpen} />
+      )) : <p>No photos or documents are recorded for these relatives.</p>}
+      {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
+    </div>
   );
 }
 
@@ -2059,8 +2098,12 @@ export default function AncestorWeb() {
     [selectedPerson, peopleById],
   );
   const mosaic = useMemo(
-    () => selectedPerson && viewMode === "mosaic" ? buildMosaic(selectedPerson, peopleById, aboveGenerations) : null,
-    [selectedPerson, peopleById, aboveGenerations, viewMode],
+    () => selectedPerson && viewMode === "mosaic"
+      ? collectBloodRelatives(selectedPerson, peopleById)
+        .filter((person) => person.wikipedia || mosaicFilesByPerson.has(person.id))
+        .sort((a, b) => Number(mosaicFilesByPerson.has(b.id)) - Number(mosaicFilesByPerson.has(a.id)) || birthOrder(a, b))
+      : null,
+    [selectedPerson, peopleById, viewMode],
   );
   const timeline = useMemo(
     () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
@@ -2088,7 +2131,7 @@ export default function AncestorWeb() {
         ? MAP_LAYOUT
         : web;
   const knownPeople = viewMode === "mosaic"
-    ? mosaic?.knownAncestors || 0
+    ? mosaic?.length || 0
     : viewMode === "fan"
     ? fan?.knownAncestors || 0
     : viewMode === "timeline"
@@ -2149,7 +2192,7 @@ export default function AncestorWeb() {
 
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
-    if (!container || !activeLayout) return;
+    if (!container || !activeLayout || viewMode === "mosaic") return;
     if (viewMode === "timeline") {
       setView({
         scale: TIMELINE_INITIAL_SCALE,
@@ -2509,15 +2552,8 @@ export default function AncestorWeb() {
               </label>
             </div>
           ) : viewMode === "mosaic" ? (
-            <div className="ancestor-generation-control">
-              <label>ANCESTRY DEPTH</label>
-              <div className="ancestor-depth-options" role="group" aria-label="Generations above">
-                {GENERATION_OPTIONS.map((depth) => (
-                  <button type="button" key={depth} aria-pressed={aboveGenerations === depth} onClick={() => setAboveGenerations(depth)}>
-                    {depth}
-                  </button>
-                ))}
-              </div>
+            <div className="ancestor-depth">
+              <div><label>FAMILY MOSAIC</label><p>Photos and documents from blood relatives</p></div>
             </div>
           ) : viewMode === "fan" ? (
             <div className="ancestor-depth">
@@ -2583,14 +2619,16 @@ export default function AncestorWeb() {
           <span className="ancestor-count">
             <strong>{viewMode === "map" ? map.mappedEventCount : knownPeople}</strong> {viewMode === "map"
               ? "mapped events"
-              : viewMode === "fan" || viewMode === "mosaic"
+              : viewMode === "mosaic"
+                ? "relatives with possible artifacts"
+                : viewMode === "fan"
                 ? "known ancestors"
                 : "known relatives"}
             <span className="ancestor-count-divider">·</span>
             {viewMode === "map"
               ? `${map.mappedPlaceCount} locations · ${map.unmappedEventCount} not mapped`
               : viewMode === "mosaic"
-                ? `${aboveGenerations} generations back`
+                ? "all recorded generations"
                 : viewMode === "fan"
                 ? `${fan.maxDepth} generations back`
                 : viewMode === "timeline"
@@ -2604,12 +2642,12 @@ export default function AncestorWeb() {
         className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson || selectedTimelineEvent || selectedMapCluster ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
         aria-label={viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onClickCapture={onCanvasClickCapture}
-        onWheel={onWheel}
+        onPointerDown={viewMode === "mosaic" ? undefined : onPointerDown}
+        onPointerMove={viewMode === "mosaic" ? undefined : onPointerMove}
+        onPointerUp={viewMode === "mosaic" ? undefined : onPointerUp}
+        onPointerCancel={viewMode === "mosaic" ? undefined : onPointerUp}
+        onClickCapture={viewMode === "mosaic" ? undefined : onCanvasClickCapture}
+        onWheel={viewMode === "mosaic" ? undefined : onWheel}
       >
         {loadError ? (
           <div className="ancestor-message ancestor-message--error" role="alert">{loadError}</div>
@@ -2617,7 +2655,9 @@ export default function AncestorWeb() {
           <div className="ancestor-message">Loading family records…</div>
         ) : (
           <>
-            <svg
+            {viewMode === "mosaic" ? (
+              <MosaicGallery key={selectedId} people={mosaic} onOpen={openPersonDetails} />
+            ) : <svg
               className="ancestor-svg"
               width="100%"
               height="100%"
@@ -2682,17 +2722,6 @@ export default function AncestorWeb() {
                       />
                     ))}
                   </>
-                ) : viewMode === "mosaic" ? (
-                  mosaic.generations.map(({ depth, y, nodes }) => (
-                    <g key={depth}>
-                      <text className="ancestor-generation-label" x="24" y={y + 14}>
-                        {depth === 0 ? "FOCUS" : depth === 1 ? "PARENTS" : `${depth} GENERATIONS BACK`}
-                      </text>
-                      {nodes.map((node) => (
-                        <MosaicCard key={node.person.id} node={node} isRoot={depth === 0} onOpen={openPersonDetails} />
-                      ))}
-                    </g>
-                  ))
                 ) : viewMode === "timeline" ? (
                   <TimelineChart
                     chart={timeline}
@@ -2722,7 +2751,7 @@ export default function AncestorWeb() {
                   </>
                 )}
               </g>
-            </svg>
+            </svg>}
             {viewMode === "timeline" && (
               <TimelineYearAxis
                 view={view}
@@ -2747,7 +2776,7 @@ export default function AncestorWeb() {
                 </div>
               </>
             )}
-            <div className="ancestor-canvas-hint">
+            {viewMode !== "mosaic" && <div className="ancestor-canvas-hint">
               <ArrowUpRight size={14} />
               {viewMode === "mosaic"
                 ? "Each group is a generation"
@@ -2759,8 +2788,8 @@ export default function AncestorWeb() {
                     ? "Select a cluster for events · drag to pan"
                     : "Parents above · children below"}
               <span>·</span> Click a person for details
-            </div>
-            <div className="ancestor-zoom" aria-label="Zoom controls">
+            </div>}
+            {viewMode !== "mosaic" && <div className="ancestor-zoom" aria-label="Zoom controls">
               <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.2)}><Plus size={16} /></button>
               <span>{Math.round(view.scale * 100)}%</span>
               <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.2)}><Minus size={16} /></button>
@@ -2779,7 +2808,7 @@ export default function AncestorWeb() {
               >
                 <ArrowDownLeft size={16} />
               </button>
-            </div>
+            </div>}
             {detailsPerson && (
               <PersonDetailsPanel
                 key={detailsPerson.id}
@@ -2817,6 +2846,8 @@ export default function AncestorWeb() {
             <span><i className="ancestor-legend-trace ancestor-legend-trace--mother" /> Mother's branch</span>
             <span><i className="ancestor-legend-dot ancestor-legend-dot--migration" /> Event locations</span>
           </>
+        ) : viewMode === "mosaic" ? (
+          <span>Family collection · Wikipedia artifacts</span>
         ) : viewMode === "timeline" || viewMode === "map" ? (
           <>
             <span><i className="ancestor-legend-dot ancestor-legend-dot--birth" /> Birth</span>
@@ -2827,7 +2858,7 @@ export default function AncestorWeb() {
         ) : (
           <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
         )}
-        <span className="ancestor-footer-tip">Drag to move <b>·</b> Scroll to zoom</span>
+        <span className="ancestor-footer-tip">{viewMode === "mosaic" ? "Scroll to explore" : <>Drag to move <b>·</b> Scroll to zoom</>}</span>
       </footer>
     </main>
   );
