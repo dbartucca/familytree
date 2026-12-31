@@ -1706,18 +1706,20 @@ function useWikipediaRequest(load, link, enabled) {
   return { ...state, loading: state.link !== link };
 }
 
-function WikipediaPersonSection({ person, onOpenArtifact }) {
+function WikipediaPersonSection({ person, localFiles, onOpenArtifact }) {
   const [tab, setTab] = useState("summary");
-  const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, true);
-  const article = useWikipediaRequest(fetchWikipediaFullArticle, person.wikipedia, tab === "biography");
-  const artifacts = useWikipediaRequest(fetchWikipediaArtifacts, person.wikipedia, tab === "artifacts");
+  const hasWikipedia = Boolean(String(person.wikipedia || "").trim());
+  const tabs = hasWikipedia ? WIKIPEDIA_TABS : WIKIPEDIA_TABS.filter(([id]) => id !== "biography");
+  const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, hasWikipedia);
+  const article = useWikipediaRequest(fetchWikipediaFullArticle, person.wikipedia, hasWikipedia && tab === "biography");
+  const artifacts = useWikipediaRequest(fetchWikipediaArtifacts, person.wikipedia, hasWikipedia && tab === "artifacts");
   const request = tab === "summary" ? summary : tab === "biography" ? article : artifacts;
 
   function onTabKeyDown(event) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const index = WIKIPEDIA_TABS.findIndex(([id]) => id === tab);
-    const next = WIKIPEDIA_TABS[(index + (event.key === "ArrowRight" ? 1 : -1) + WIKIPEDIA_TABS.length) % WIKIPEDIA_TABS.length][0];
+    const index = tabs.findIndex(([id]) => id === tab);
+    const next = tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length][0];
     setTab(next);
     document.getElementById(`wikipedia-tab-${next}`)?.focus();
   }
@@ -1730,10 +1732,10 @@ function WikipediaPersonSection({ person, onOpenArtifact }) {
   }
 
   return (
-    <section className="ancestor-person-panel__section ancestor-wikipedia" aria-label="Wikipedia information">
-      <h3>Wikipedia</h3>
-      <div className="ancestor-wikipedia__tabs" role="tablist" aria-label="Wikipedia information">
-        {WIKIPEDIA_TABS.map(([id, label]) => (
+    <section className="ancestor-person-panel__section ancestor-wikipedia" aria-label={hasWikipedia ? "Wikipedia and artifacts" : "Family records"}>
+      <h3>{hasWikipedia ? "Wikipedia" : "Family records"}</h3>
+      <div className="ancestor-wikipedia__tabs" role="tablist" aria-label={hasWikipedia ? "Wikipedia and artifacts" : "Family records"}>
+        {tabs.map(([id, label]) => (
           <button
             type="button"
             key={id}
@@ -1757,7 +1759,27 @@ function WikipediaPersonSection({ person, onOpenArtifact }) {
         aria-live="polite"
         tabIndex={0}
       >
-        {request.loading ? (
+        {tab === "artifacts" && localFiles.length > 0 && (
+          <ul className="ancestor-wikipedia__artifacts">
+            {localFiles.map((path) => {
+              const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
+              const isPdf = /\.pdf$/i.test(path);
+              const name = path.split("/").pop().replace(/\.[^.]+$/, "");
+              const caption = /-obituary$/i.test(name) ? `Obituary · ${fullName(person)}` : `Family collection · ${name}`;
+              return (
+                <li key={path}>
+                  <button type="button" onClick={() => onOpenArtifact({ src: url, pageUrl: url, caption, isPdf })}>
+                    {isPdf ? <span className="ancestor-wikipedia__document"><FileText size={32} aria-hidden="true" /></span> : <img src={url} alt="" loading="lazy" />}
+                    <span>{caption}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {!hasWikipedia ? (
+          tab === "summary" ? <p>{person.description || "No family biography is recorded."}</p> : null
+        ) : request.loading ? (
           <p>Loading Wikipedia information…</p>
         ) : request.error ? (
           <p role="status">{request.error}</p>
@@ -1785,7 +1807,7 @@ function WikipediaPersonSection({ person, onOpenArtifact }) {
               </li>
             ))}
           </ul>
-        ) : (
+        ) : localFiles.length ? null : (
           <p>No photos or documents are available for this article.</p>
         )}
       </div>
@@ -2317,6 +2339,8 @@ function FanChart({ chart, scale, onOpen }) {
 
 function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, onOpen, onOpenArtifact }) {
   const photo = usePersonPhoto(person);
+  const localFiles = mosaicFilesByPerson.get(person.id) || [];
+  const hasWikipedia = Boolean(String(person.wikipedia || "").trim());
   const centerName = cleanName(person.first_name?.trim())
     || cleanName(person.last_name?.trim())
     || cleanName(person.married_name?.trim())
@@ -2388,13 +2412,13 @@ function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, 
         {person.married_name && <div><dt>Married name</dt><dd>{person.married_name}</dd></div>}
         {person.military && <div><dt>Military</dt><dd>{person.military}</dd></div>}
       </dl>
-      {person.description && (
+      {person.description && (hasWikipedia || localFiles.length <= 1) && (
         <section className="ancestor-person-panel__section">
           <h3>About</h3>
           <p>{person.description}</p>
         </section>
       )}
-      {String(person.wikipedia || "").trim() && <WikipediaPersonSection person={person} onOpenArtifact={onOpenArtifact} />}
+      {(hasWikipedia || localFiles.length > 1) && <WikipediaPersonSection person={person} localFiles={localFiles} onOpenArtifact={onOpenArtifact} />}
       {spouses.length > 0 && (
         <section className="ancestor-person-panel__section">
           <h3>Spouse{spouses.length === 1 ? "" : "s"}</h3>
