@@ -1639,15 +1639,9 @@ function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpen
         <p className="storybook__end">End of the recorded story</p>
       </div>
       <div className="storybook-toolbar">
-        <div className="storybook-toolbar__group">
-          <div className="storybook-toolbar__group" role="group" aria-label="Storybook filter">
-            <button type="button" aria-pressed={!storyAvailable} onClick={() => setStoryAvailable(false)}>All</button>
-            <button type="button" aria-pressed={storyAvailable} onClick={() => setStoryAvailable(true)}>Story Available</button>
-          </div>
-          <details className="storybook-filter__info">
-            <summary aria-label="About Story Available">i</summary>
-            <p>Filters to only persons with biographies available from Family Records or Wikipedia.</p>
-          </details>
+        <div className="storybook-toolbar__group" role="group" aria-label="Storybook filter">
+          <button type="button" aria-pressed={!storyAvailable} onClick={() => setStoryAvailable(false)}>All</button>
+          <button type="button" aria-pressed={storyAvailable} onClick={() => setStoryAvailable(true)}>Story Available</button>
         </div>
         <div className="storybook-toolbar__group" role="group" aria-label="Jump to part">
           {["I", "II", "III", "IV"].map((numeral, index) => (
