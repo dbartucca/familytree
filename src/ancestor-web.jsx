@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, FileText, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives, collectWikipediaRelatives } from "./mosaic.js";
@@ -1100,7 +1100,7 @@ function ArtifactViewer({ artifact, onClose }) {
   );
 }
 
-function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideName = false }) {
+function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideName = false, collage = false }) {
   const [artifacts, setArtifacts] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(Boolean(person.wikipedia));
@@ -1116,7 +1116,7 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
     }, { rootMargin: "400px" });
     observer.observe(sectionRef.current);
     return () => observer.disconnect();
-  }, [person.wikipedia]);
+  }, [person.wikipedia, collage]);
   useEffect(() => {
     let active = true;
     if (person.wikipedia && nearby) {
@@ -1137,6 +1137,30 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
   }, [person.wikipedia, nearby]);
   const files = mosaicFilesByPerson.get(person.id) || [];
   if (!isFocus && !loading && !error && !files.length && !artifacts.length) return null;
+  if (collage) {
+    return (
+      <section className="mosaic-collage__person" aria-label={`${fullName(person)} artifacts`}>
+        {isFocus && <span className="mosaic-collage__anchor" ref={focusRef} />}
+        {files.map((path, index) => {
+          const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
+          const isPdf = /\.pdf$/i.test(path);
+          const caption = `Family collection · ${fullName(person)}`;
+          return <button type="button" className="mosaic-collage__item" key={path} ref={index === 0 ? sectionRef : undefined} aria-label={`Open ${isPdf ? "document" : "photo"} of ${fullName(person)}`} onClick={() => onOpenArtifact({ src: url, pageUrl: url, caption, isPdf })}>
+            {isPdf ? <span className="mosaic-collage__document"><FileText size={36} aria-hidden="true" /></span> : <img src={url} alt="" loading="lazy" />}
+          </button>;
+        })}
+        {artifacts.map((item, index) => (
+          <button type="button" className="mosaic-collage__item" key={item.fileName} ref={!files.length && index === 0 ? sectionRef : undefined} aria-label={`Open ${item.caption || item.fileName} · ${fullName(person)}`} onClick={() => onOpenArtifact({
+            src: item.largeSrc || item.src, pageUrl: item.pageUrl, caption: item.caption || item.fileName,
+          })}>
+            <img src={item.src} alt="" loading="lazy" />
+          </button>
+        ))}
+        {loading && <div className="mosaic-collage__loading" ref={!files.length && !artifacts.length ? sectionRef : undefined} role="status" aria-label={`Loading artifacts for ${fullName(person)}`} />}
+        {error && <p className="mosaic-collage__error" role="status">{error} {fullName(person)}.</p>}
+      </section>
+    );
+  }
   return (
     <section className="mosaic-person" ref={(element) => {
       sectionRef.current = element;
@@ -1175,6 +1199,7 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
 function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   const [limit, setLimit] = useState(12);
   const [jumpPending, setJumpPending] = useState(false);
+  const [collage, setCollage] = useState(false);
   const sentinel = useRef(null);
   const focusRef = useRef(null);
   const focusIndex = people.findIndex((person) => person.id === focusId);
@@ -1195,14 +1220,18 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   return (
     <div className="mosaic-gallery">
       <div className="mosaic-gallery__toolbar">
+        <div className="mosaic-gallery__modes" role="group" aria-label="Mosaic layout">
+          <button type="button" aria-pressed={!collage} onClick={() => setCollage(false)}>Gallery</button>
+          <button type="button" aria-pressed={collage} onClick={() => setCollage(true)}>Collage</button>
+        </div>
         <button type="button" onClick={() => {
           setLimit((value) => Math.max(value, focusIndex + 1));
           setJumpPending(true);
         }}>{`Jump to ${focusName}`}</button>
       </div>
-      {people.length ? people.slice(0, limit).map((person) => (
-        <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} />
-      )) : <p>No photos or documents are recorded for these relatives.</p>}
+      {people.length ? <div className={collage ? "mosaic-collage" : undefined}>{people.slice(0, limit).map((person) => (
+        <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} collage={collage} />
+      ))}</div> : <p>No photos or documents are recorded for these relatives.</p>}
       {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
     </div>
   );

@@ -10,6 +10,9 @@ select a name for details, or open an item for a larger view and its source. Loc
 artifacts are loaded as you browse.
 The gallery is ordered by birth date (unknown dates last); use **Jump to [name]**
 to go directly to the focused person's artifacts or their place in the gallery.
+Switch between the captioned **Gallery** and a caption-free **Collage**; items
+in either layout open in the larger viewer. Documents appear as icons in the
+collage.
 
 The Famous relatives view shows recorded blood relatives with Wikipedia links,
 including the focused person when they have one. Browse oldest to newest,
