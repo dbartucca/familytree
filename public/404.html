@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Page not found</title>
+    <script>
+      // GitHub Pages has no routing, so turn /familytree/id=300 into /familytree/?id=300.
+      var match = location.pathname.match(/^(.*\/)id=(\d+)\/?$/);
+      if (match) location.replace(match[1] + "?id=" + match[2]);
+    </script>
+  </head>
+  <body>
+    <p>Page not found. <a href="/familytree/">Go to the family tree</a></p>
+  </body>
+</html>

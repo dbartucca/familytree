@@ -1986,7 +1986,8 @@ export default function AncestorWeb() {
         setPeople(cleanPeople);
         setMarriages(cleanMarriages);
         setLocations(cleanLocations);
-        setSelectedId(cleanPeople[0].id);
+        const linkedId = new URLSearchParams(window.location.search).get("id");
+        setSelectedId(cleanPeople.some((person) => person.id === linkedId) ? linkedId : cleanPeople[0].id);
       } catch (error) {
         if (active) setLoadError(`The family register could not be loaded. ${error.message}`);
       }
