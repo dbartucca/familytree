@@ -4,7 +4,7 @@
 
 The Mosaic view collects photos and documents for the focused person's recorded
 blood relatives, including cousins, across all generations. Scroll to load more,
-select a name for details, or open an item to see its source. Local files in
+select a name for details, or open an item for a larger view and its source. Local files in
 `public/photos/` or `public/data/photos/` are associated with a person by ID
 (for example `300.jpg`, `300_family.png`, or `300-record.pdf`); Wikipedia
 artifacts are loaded as you browse.

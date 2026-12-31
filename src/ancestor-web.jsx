@@ -1065,7 +1065,39 @@ photoFiles.forEach((file) => {
   mosaicFilesByPerson.get(file.id).push(file.path);
 });
 
-function MosaicPerson({ person, onOpen, isFocus, focusRef }) {
+function ArtifactViewer({ artifact, onClose }) {
+  const dialogRef = useRef(null);
+  const [imageError, setImageError] = useState(false);
+  useLayoutEffect(() => {
+    dialogRef.current.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialogRef}
+      className="artifact-viewer"
+      aria-label="Artifact viewer"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+    >
+      <header className="artifact-viewer__header">
+        <span>{artifact.caption}</span>
+        <button type="button" aria-label="Close artifact viewer" onClick={() => dialogRef.current.close()}><X size={20} /></button>
+      </header>
+      {artifact.isPdf ? (
+        <iframe src={artifact.src} title={artifact.caption} />
+      ) : imageError ? (
+        <p role="status">The image could not be loaded. Open the source to view it.</p>
+      ) : (
+        <img src={artifact.src} alt={artifact.caption} onError={() => setImageError(true)} />
+      )}
+      <a href={artifact.pageUrl} target="_blank" rel="noreferrer">Open original source</a>
+    </dialog>
+  );
+}
+
+function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef }) {
   const [artifacts, setArtifacts] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(Boolean(person.wikipedia));
@@ -1113,16 +1145,20 @@ function MosaicPerson({ person, onOpen, isFocus, focusRef }) {
       <div className="mosaic-person__items">
         {files.map((path) => {
           const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
-          return <a key={path} href={url} target="_blank" rel="noreferrer" className="mosaic-item">
+          return <button type="button" key={path} className="mosaic-item" onClick={() => onOpenArtifact({
+            src: url, pageUrl: url, caption: `Family collection · ${fullName(person)}`, isPdf: /\.pdf$/i.test(path),
+          })}>
             {/\.pdf$/i.test(path) ? <span className="mosaic-item__document">Document</span> : <img src={url} alt={`Photo of ${fullName(person)}`} loading="lazy" />}
             <span>Family collection</span>
-          </a>;
+          </button>;
         })}
         {artifacts.map((item) => (
-          <a key={item.fileName} href={item.pageUrl} target="_blank" rel="noreferrer" className="mosaic-item">
+          <button type="button" key={item.fileName} className="mosaic-item" onClick={() => onOpenArtifact({
+            src: item.largeSrc || item.src, pageUrl: item.pageUrl, caption: item.caption || item.fileName,
+          })}>
             <img src={item.src} alt={item.caption || item.fileName} loading="lazy" />
             <span>{item.caption || item.fileName} · Wikipedia</span>
-          </a>
+          </button>
         ))}
       </div>
       {error && <p role="status">{error}</p>}
@@ -1132,7 +1168,7 @@ function MosaicPerson({ person, onOpen, isFocus, focusRef }) {
   );
 }
 
-function MosaicGallery({ people, onOpen, focusId }) {
+function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   const [limit, setLimit] = useState(12);
   const [jumpPending, setJumpPending] = useState(false);
   const sentinel = useRef(null);
@@ -1161,7 +1197,7 @@ function MosaicGallery({ people, onOpen, focusId }) {
         }}>{`Jump to ${focusName}`}</button>
       </div>
       {people.length ? people.slice(0, limit).map((person) => (
-        <MosaicPerson key={person.id} person={person} onOpen={onOpen} isFocus={person.id === focusId} focusRef={focusRef} />
+        <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} />
       )) : <p>No photos or documents are recorded for these relatives.</p>}
       {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
     </div>
@@ -1259,7 +1295,7 @@ function useWikipediaRequest(load, link, enabled) {
   return { ...state, loading: state.link !== link };
 }
 
-function WikipediaPersonSection({ person }) {
+function WikipediaPersonSection({ person, onOpenArtifact }) {
   const [tab, setTab] = useState("summary");
   const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, true);
   const artifacts = useWikipediaRequest(fetchWikipediaArtifacts, person.wikipedia, tab === "artifacts");
@@ -1325,10 +1361,12 @@ function WikipediaPersonSection({ person }) {
           <ul className="ancestor-wikipedia__artifacts">
             {artifacts.data.map((item) => (
               <li key={item.fileName}>
-                <a href={item.pageUrl} target="_blank" rel="noreferrer">
+                <button type="button" onClick={() => onOpenArtifact({
+                  src: item.largeSrc || item.src, pageUrl: item.pageUrl, caption: item.caption || item.fileName,
+                })}>
                   <img src={item.src} alt={item.caption || item.fileName} loading="lazy" />
                   <span>{item.caption || item.fileName.replace(/\.[^.]+$/, "")}</span>
-                </a>
+                </button>
               </li>
             ))}
           </ul>
@@ -1862,7 +1900,7 @@ function FanChart({ chart, scale, onOpen }) {
   });
 }
 
-function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, onOpen }) {
+function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, onOpen, onOpenArtifact }) {
   const photo = usePersonPhoto(person);
   const centerName = cleanName(person.first_name?.trim())
     || cleanName(person.last_name?.trim())
@@ -1941,7 +1979,7 @@ function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, 
           <p>{person.description}</p>
         </section>
       )}
-      {String(person.wikipedia || "").trim() && <WikipediaPersonSection person={person} />}
+      {String(person.wikipedia || "").trim() && <WikipediaPersonSection person={person} onOpenArtifact={onOpenArtifact} />}
       {spouses.length > 0 && (
         <section className="ancestor-person-panel__section">
           <h3>Spouse{spouses.length === 1 ? "" : "s"}</h3>
@@ -2048,6 +2086,7 @@ export default function AncestorWeb() {
   const [migrationYear, setMigrationYear] = useState(null);
   const [stylePreset, setStylePreset] = useState("midnight");
   const [detailsId, setDetailsId] = useState("");
+  const [selectedArtifact, setSelectedArtifact] = useState(null);
   const [selectedTimelineEvent, setSelectedTimelineEvent] = useState(null);
   const [selectedMapCluster, setSelectedMapCluster] = useState(null);
   const [focusHistory, setFocusHistory] = useState([]);
@@ -2183,7 +2222,7 @@ export default function AncestorWeb() {
   useEffect(() => {
     if (!detailsPerson && !selectedTimelineEvent && !selectedMapCluster) return undefined;
     function closeDetails(event) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !selectedArtifact) {
         setDetailsId("");
         setSelectedTimelineEvent(null);
         setSelectedMapCluster(null);
@@ -2191,7 +2230,7 @@ export default function AncestorWeb() {
     }
     document.addEventListener("keydown", closeDetails);
     return () => document.removeEventListener("keydown", closeDetails);
-  }, [detailsPerson, selectedTimelineEvent, selectedMapCluster]);
+  }, [detailsPerson, selectedTimelineEvent, selectedMapCluster, selectedArtifact]);
 
   useEffect(() => {
     if (!timeline) return;
@@ -2688,7 +2727,7 @@ export default function AncestorWeb() {
         ) : (
           <>
             {viewMode === "mosaic" ? (
-              <MosaicGallery key={selectedId} people={mosaic} onOpen={openPersonDetails} focusId={selectedId} />
+              <MosaicGallery key={selectedId} people={mosaic} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} focusId={selectedId} />
             ) : <svg
               className="ancestor-svg"
               width="100%"
@@ -2850,6 +2889,7 @@ export default function AncestorWeb() {
                 onClose={() => setDetailsId("")}
                 onCenter={centerPerson}
                 onOpen={openPersonDetails}
+                onOpenArtifact={setSelectedArtifact}
               />
             )}
             {selectedTimelineEvent && (
@@ -2871,6 +2911,7 @@ export default function AncestorWeb() {
           </>
         )}
       </section>
+      {selectedArtifact && <ArtifactViewer artifact={selectedArtifact} onClose={() => setSelectedArtifact(null)} />}
       <footer className="ancestor-footer">
         {viewMode === "map" && migrationYear !== null ? (
           <>

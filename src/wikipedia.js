@@ -79,6 +79,7 @@ export function fetchWikipediaSummary(link) {
       image = {
         fileName,
         src: absoluteUrl(result.thumbnail.source),
+        largeSrc: absoluteUrl(original),
         pageUrl: filePage(page, fileName),
         caption: "",
       };
@@ -100,6 +101,7 @@ export function fetchWikipediaMedia(link) {
         return {
           fileName,
           src: absoluteUrl(item.srcset[0].src),
+          largeSrc: absoluteUrl(item.srcset[item.srcset.length - 1].src),
           pageUrl: filePage(page, fileName),
           caption: item.caption?.text || "",
         };
