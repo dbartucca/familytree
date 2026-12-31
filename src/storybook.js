@@ -106,7 +106,7 @@ export function storyRelationship(depth, gender) {
   return `${depth - 2}x Great-${grandparent}`;
 }
 
-export function groupArticleSections(blocks, { collapseAll = false, skipLead = false } = {}) {
+export function groupArticleSections(blocks, { collapseAll = false, skipLead = false, excludeInitiallyClosed = false } = {}) {
   const root = { children: [] };
   const stack = [{ level: 0, children: root.children }];
   const initiallyClosed = new Set(["references", "sources", "further reading", "external links", "footnotes"]);
@@ -133,7 +133,8 @@ export function groupArticleSections(blocks, { collapseAll = false, skipLead = f
     return children.flatMap((item) => {
       if (item.type !== "section") return [item];
       const title = item.title.trim().replace(/\s+/g, " ").toLowerCase();
-      if (title.includes("family tree") || title === "ancestry" || title === "contents") return [];
+      if (title.includes("family tree") || title === "ancestry" || title === "contents"
+        || (excludeInitiallyClosed && initiallyClosed.has(title))) return [];
       return [{ ...item, children: filterSections(item.children) }];
     });
   }

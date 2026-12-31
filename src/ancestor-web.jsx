@@ -1250,7 +1250,7 @@ function FamousRelatives({ people, focusId, onOpen }) {
   );
 }
 
-function WikipediaArticleText({ html, isFocus }) {
+function WikipediaArticleText({ html, isFocus, biography = false }) {
   const sections = useMemo(() => {
     const document = new DOMParser().parseFromString(html, "text/html");
     document.querySelectorAll("script, style, .mw-editsection, .infobox, #toc, .toc, .mw-table-of-contents").forEach((element) => element.remove());
@@ -1265,8 +1265,12 @@ function WikipediaArticleText({ html, isFocus }) {
       Array.from(element.children).forEach(visit);
     }
     Array.from(document.body.children).forEach(visit);
-    return groupArticleSections(result, { collapseAll: !isFocus, skipLead: !isFocus });
-  }, [html, isFocus]);
+    return groupArticleSections(result, {
+      collapseAll: !isFocus && !biography,
+      skipLead: !isFocus || biography,
+      excludeInitiallyClosed: biography,
+    });
+  }, [html, isFocus, biography]);
   function renderSections(items) {
     return items.map((item, index) => (
       item.type === "section"
@@ -1509,7 +1513,7 @@ function PersonCard({ node, isRoot, onOpen }) {
   );
 }
 
-const WIKIPEDIA_TABS = [["summary", "Summary"], ["artifacts", "Artifacts"]];
+const WIKIPEDIA_TABS = [["summary", "Summary"], ["biography", "Biography"], ["artifacts", "Artifacts"]];
 
 function useWikipediaRequest(load, link, enabled) {
   const [state, setState] = useState({ link: "", data: null, error: "" });
@@ -1533,13 +1537,15 @@ function useWikipediaRequest(load, link, enabled) {
 function WikipediaPersonSection({ person, onOpenArtifact }) {
   const [tab, setTab] = useState("summary");
   const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, true);
+  const article = useWikipediaRequest(fetchWikipediaFullArticle, person.wikipedia, tab === "biography");
   const artifacts = useWikipediaRequest(fetchWikipediaArtifacts, person.wikipedia, tab === "artifacts");
-  const request = tab === "summary" ? summary : artifacts;
+  const request = tab === "summary" ? summary : tab === "biography" ? article : artifacts;
 
   function onTabKeyDown(event) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    const next = tab === "summary" ? "artifacts" : "summary";
+    const index = WIKIPEDIA_TABS.findIndex(([id]) => id === tab);
+    const next = WIKIPEDIA_TABS[(index + (event.key === "ArrowRight" ? 1 : -1) + WIKIPEDIA_TABS.length) % WIKIPEDIA_TABS.length][0];
     setTab(next);
     document.getElementById(`wikipedia-tab-${next}`)?.focus();
   }
@@ -1592,6 +1598,8 @@ function WikipediaPersonSection({ person, onOpenArtifact }) {
           ) : (
             <p>No summary is available for this article.</p>
           )
+        ) : tab === "biography" ? (
+          <WikipediaArticleText html={article.data} biography />
         ) : artifacts.data.length ? (
           <ul className="ancestor-wikipedia__artifacts">
             {artifacts.data.map((item) => (

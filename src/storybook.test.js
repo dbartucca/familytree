@@ -135,6 +135,32 @@ test("collapses every non-focus article section and skips the duplicated lead", 
   assert.equal(sections[0].children[1].children[0].text, "Childhood");
 });
 
+test("biography omits the lead and normally collapsed sections, including nested sections", () => {
+  const sections = groupArticleSections([
+    { tag: "p", text: "Summary lead" },
+    { tag: "h2", text: "Life" },
+    { tag: "p", text: "Life story" },
+    { tag: "h3", text: "Footnotes" },
+    { tag: "p", text: "Hidden note" },
+    { tag: "h3", text: "Early life" },
+    { tag: "p", text: "Childhood" },
+    { tag: "h2", text: "ReFeReNcEs" },
+    { tag: "h3", text: "Other" },
+    { tag: "p", text: "Hidden source" },
+    { tag: "h2", text: "Further   Reading" },
+    { tag: "h2", text: "Sources" },
+    { tag: "h2", text: "External Links" },
+    { tag: "h2", text: "Family tree" },
+    { tag: "h2", text: "Ancestry" },
+    { tag: "h2", text: "Contents" },
+  ], { skipLead: true, excludeInitiallyClosed: true });
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].title, "Life");
+  assert.equal(sections[0].defaultOpen, true);
+  assert.deepEqual(sections[0].children.map((item) => item.title || item.text), ["Life story", "Early life"]);
+  assert.equal(sections[0].children[1].defaultOpen, true);
+});
+
 test("omits family tree and ancestry sections with their subsections", () => {
   const sections = groupArticleSections([
     { tag: "p", text: "Introduction" },

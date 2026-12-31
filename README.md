@@ -28,3 +28,8 @@ Wikipedia sections can be expanded or collapsed. For the focused person,
 References, Sources, Further Reading, External Links, and Footnotes start collapsed;
 other sections start expanded. All sections start collapsed for other people.
 Contents, Ancestry, and sections containing “family tree” are omitted.
+
+Person cards with Wikipedia links also provide a **Biography** tab between
+Summary and Artifacts. It shows the article sections that start expanded in
+the focused person's Storybook, without the lead summary or normally collapsed
+sections.
