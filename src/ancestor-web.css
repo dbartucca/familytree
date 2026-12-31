@@ -517,21 +517,23 @@ button, input { font: inherit; }
 
 /* Phones, including landscape: collapse the controls so the tree gets the screen. */
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .ancestor-app { height: 100dvh; min-height: 0; }
+  /* Pin to the visible screen: 100vh is taller than that when browser bars are showing. */
+  .ancestor-app { position: fixed; inset: 0; width: auto; height: auto; min-height: 0; overflow: hidden; }
   .ancestor-header { min-height: 52px; padding-top: 8px; padding-bottom: 8px; }
   .ancestor-mark, .ancestor-eyebrow, .ancestor-header-note { display: none; }
   .ancestor-style-setting span { display: none; }
-
+  /* Safari otherwise ignores the themed background, leaving light text on white. */
+  .ancestor-style-setting select { -webkit-appearance: none; appearance: none; background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 14px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right 9px center / 5px 5px no-repeat, var(--card); }
   .ancestor-toolbar { position: relative; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 12px; }
   .ancestor-picker { flex: 1 1 0; width: auto; min-width: 0; }
   .ancestor-picker > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ancestor-search input { font-size: 16px; }
   .ancestor-menu-button { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font-size: 13px; cursor: pointer; }
   .ancestor-search { height: 44px; }
-  .ancestor-menu-backdrop { display: block; position: absolute; z-index: 1; top: 100%; left: 0; right: 0; height: 100dvh; background: rgba(0, 0, 0, .3); }
+  .ancestor-menu-backdrop { display: block; position: fixed; z-index: -1; inset: 0; background: rgba(0, 0, 0, .3); }
 
   .ancestor-toolbar-secondary { display: none; }
-  .ancestor-toolbar-secondary--open { display: flex; position: absolute; z-index: 2; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 16px; max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 16px; border-bottom: 1px solid var(--line); background: var(--toolbar); box-shadow: 0 12px 24px rgba(0, 0, 0, .2); }
+  .ancestor-toolbar-secondary--open { display: flex; position: absolute; z-index: 2; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 16px; max-height: calc(100vh - 200px); max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 16px; border-bottom: 1px solid var(--line); background: var(--toolbar); box-shadow: 0 12px 24px rgba(0, 0, 0, .2); }
   .ancestor-toolbar-actions { order: -1; flex-direction: column; align-items: stretch; gap: 10px; }
   .ancestor-view-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ancestor-view-options button { height: 40px; font-size: 13px; }

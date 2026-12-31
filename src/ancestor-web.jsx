@@ -27,6 +27,8 @@ const TIMELINE_EVENT_CARD_HEIGHT = 58;
 const TIMELINE_LANE_GAP = 82;
 const TIMELINE_INITIAL_SCALE = 1.3;
 const PHONE_WEB_SCALE = 0.7;
+// Keep in step with the phone media query in ancestor-web.css.
+const PHONE_QUERY = "(max-width: 700px), (max-height: 500px) and (pointer: coarse)";
 const MAP_WIDTH = 1200;
 const MAP_LATITUDE_LIMIT = 70;
 function mercatorLatitudeFraction(latitude) {
@@ -2756,7 +2758,7 @@ export default function AncestorWeb() {
       1,
     );
     // Fitting the whole web on a phone is unreadable, so start on the focus person instead.
-    const root = viewMode === "web" && !showAll && container.clientWidth <= 700
+    const root = viewMode === "web" && !showAll && window.matchMedia(PHONE_QUERY).matches
       ? web.rows.flat().find((node) => node.kind === "root")
       : null;
     if (root && scale < PHONE_WEB_SCALE) {
@@ -3046,8 +3048,13 @@ export default function AncestorWeb() {
               }}
               onKeyDown={(event) => {
                 if (event.key === "Escape") setSearchOpen(false);
-                if (event.key === "Enter" && results[0]) centerPerson(results[0].id);
+                if (event.key === "Enter" && results[0]) {
+                  centerPerson(results[0].id);
+                  event.currentTarget.blur();
+                }
               }}
+              // Phone keyboards can leave the page shifted up after closing.
+              onBlur={() => window.scrollTo(0, 0)}
             />
             <ChevronDown size={16} aria-hidden="true" />
           </div>
