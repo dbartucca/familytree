@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, FileText, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, FileText, Menu, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 import { collectBloodRelatives, collectWikipediaRelatives } from "./mosaic.js";
@@ -26,6 +26,7 @@ const TIMELINE_YEAR_WIDTH = 18;
 const TIMELINE_EVENT_CARD_HEIGHT = 58;
 const TIMELINE_LANE_GAP = 82;
 const TIMELINE_INITIAL_SCALE = 1.3;
+const PHONE_WEB_SCALE = 0.7;
 const MAP_WIDTH = 1200;
 const MAP_LATITUDE_LIMIT = 70;
 function mercatorLatitudeFraction(latitude) {
@@ -2504,6 +2505,7 @@ export default function AncestorWeb() {
   const [focusHistory, setFocusHistory] = useState([]);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState({ x: 0, y: 0, scale: 1 });
   const [dragging, setDragging] = useState(false);
@@ -2682,6 +2684,15 @@ export default function AncestorWeb() {
   }, [detailsPerson, selectedTimelineEvent, selectedMapCluster, selectedArtifact]);
 
   useEffect(() => {
+    if (!menuOpen) return undefined;
+    function closeMenu(event) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("keydown", closeMenu);
+    return () => document.removeEventListener("keydown", closeMenu);
+  }, [menuOpen]);
+
+  useEffect(() => {
     if (!timeline) return;
     setTimelineYear(String(timeline.focusYear));
     setTimelineCursorYear(timeline.focusYear);
@@ -2744,12 +2755,24 @@ export default function AncestorWeb() {
       (container.clientHeight - 80) / fitHeight,
       1,
     );
+    // Fitting the whole web on a phone is unreadable, so start on the focus person instead.
+    const root = viewMode === "web" && !showAll && container.clientWidth <= 700
+      ? web.rows.flat().find((node) => node.kind === "root")
+      : null;
+    if (root && scale < PHONE_WEB_SCALE) {
+      setView({
+        scale: PHONE_WEB_SCALE,
+        x: container.clientWidth / 2 - root.x * PHONE_WEB_SCALE,
+        y: container.clientHeight * (belowGenerations ? 0.5 : 0.75) - root.y * PHONE_WEB_SCALE,
+      });
+      return;
+    }
     setView({
       scale,
       x: container.clientWidth / 2 - (activeLayout.width / 2) * scale,
       y: container.clientHeight / 2 - (activeLayout.height / 2) * scale,
     });
-  }, [activeLayout, fan, timeline, viewMode, scrollView]);
+  }, [activeLayout, fan, timeline, web, belowGenerations, viewMode, scrollView]);
 
   useEffect(() => {
     fitView();
@@ -2833,6 +2856,7 @@ export default function AncestorWeb() {
     const year = Number(timelineYear);
     const container = containerRef.current;
     if (!timeline || !container || !Number.isInteger(year) || year < timeline.minYear || year > timeline.maxYear) return;
+    setMenuOpen(false);
     setTimelineCursorYear(year);
     setView((current) => ({
       ...current,
@@ -3012,6 +3036,7 @@ export default function AncestorWeb() {
               placeholder="Search the family register"
               disabled={!people.length || Boolean(loadError)}
               onFocus={() => {
+                setMenuOpen(false);
                 setQuery("");
                 setSearchOpen(true);
               }}
@@ -3038,7 +3063,21 @@ export default function AncestorWeb() {
           )}
         </div>
 
-        <div className="ancestor-toolbar-secondary">
+        <button
+          type="button"
+          className="ancestor-menu-button"
+          aria-expanded={menuOpen}
+          aria-controls="ancestor-menu"
+          onClick={() => {
+            setSearchOpen(false);
+            setMenuOpen((open) => !open);
+          }}
+        >
+          {menuOpen ? <X size={17} aria-hidden="true" /> : <Menu size={17} aria-hidden="true" />} Menu
+        </button>
+        {menuOpen && <div className="ancestor-menu-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
+
+        <div id="ancestor-menu" className={`ancestor-toolbar-secondary${menuOpen ? " ancestor-toolbar-secondary--open" : ""}`}>
           {viewMode === "web" ? (
             <div className="ancestor-web-depth-controls">
               <div className="ancestor-generation-control">
@@ -3124,7 +3163,9 @@ export default function AncestorWeb() {
           <div className="ancestor-toolbar-actions">
             <div className="ancestor-view-control">
               <label>VIEW</label>
-              <div className="ancestor-view-options" role="group" aria-label="Family history view">
+              <div className="ancestor-view-options" role="group" aria-label="Family history view" onClick={(event) => {
+                if (event.target.closest("button")) setMenuOpen(false);
+              }}>
                 <button type="button" aria-pressed={viewMode === "web"} onClick={() => setViewMode("web")}>Web</button>
                 <button type="button" aria-pressed={viewMode === "fan"} onClick={() => setViewMode("fan")}>Fan chart</button>
                 <button type="button" aria-pressed={viewMode === "mosaic"} onClick={() => setViewMode("mosaic")}>Mosaic</button>
@@ -3142,7 +3183,10 @@ export default function AncestorWeb() {
               className="ancestor-focus-back"
               type="button"
               disabled={!focusHistory.length}
-              onClick={goBackToPreviousFocus}
+              onClick={() => {
+                setMenuOpen(false);
+                goBackToPreviousFocus();
+              }}
               aria-label={focusHistory.length ? `Return to ${fullName(peopleById.get(focusHistory[focusHistory.length - 1]))}` : "No previous chart focus"}
             >
               <ArrowLeft size={14} /> Back
@@ -3399,7 +3443,7 @@ export default function AncestorWeb() {
         )}
       </section>
       {selectedArtifact && <ArtifactViewer artifact={selectedArtifact} onClose={() => setSelectedArtifact(null)} />}
-      <footer className="ancestor-footer">
+      <footer className={`ancestor-footer${viewMode === "timeline" || viewMode === "map" ? " ancestor-footer--legend" : ""}`}>
         {viewMode === "map" && migrationYear !== null ? (
           <>
             <span><i className="ancestor-legend-trace ancestor-legend-trace--father" /> Father's branch</span>
