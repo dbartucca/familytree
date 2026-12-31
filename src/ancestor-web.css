@@ -519,6 +519,16 @@ button, input { font: inherit; }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   /* Pin to the visible screen: 100vh is taller than that when browser bars are showing. */
   .ancestor-app { position: fixed; inset: 0; width: auto; height: auto; min-height: 0; overflow: hidden; }
+  .artifact-viewer {
+    position: fixed;
+    inset: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 12px;
+  }
+  .artifact-viewer__header, .artifact-viewer > a { flex: 0 0 auto; }
+  .artifact-viewer__header span { min-width: 0; }
   .ancestor-header { min-height: 52px; padding-top: 8px; padding-bottom: 8px; }
   .ancestor-mark, .ancestor-eyebrow, .ancestor-header-note { display: none; }
   .ancestor-style-setting span { display: none; }
