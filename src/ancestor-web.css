@@ -259,6 +259,25 @@ button, input { font: inherit; }
 .famous-card a { color: var(--muted); font: 10px var(--font-ui); }
 .famous-card button:focus-visible, .famous-card a:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
 .ancestor-canvas--details-open .famous-relatives { padding-right: 350px; }
+.discovery { box-sizing: border-box; height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; cursor: auto; padding: 28px clamp(16px, 4vw, 48px) 48px; color: var(--panel-text); }
+.discovery h2 { margin: 0 0 8px; color: var(--ink); font: 600 28px var(--font-display); }
+.discovery > p { max-width: 760px; color: var(--muted); font: 12px/1.6 var(--font-ui); }
+.discovery__controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; color: var(--ink); font: 12px var(--font-ui); }
+.discovery__controls button, .discovery__controls select { padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; }
+.discovery__controls button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+.discovery__controls label { display: flex; align-items: center; gap: 6px; }
+.discovery__card { max-width: 760px; margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font: 12px/1.5 var(--font-ui); }
+.discovery__card summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: var(--ink); cursor: pointer; }
+.discovery__card summary span, .discovery__wedding > span { color: var(--muted); }
+.discovery__card h3 { margin: 0 0 8px; color: var(--ink); font: 600 18px var(--font-display); }
+.discovery__card a { color: var(--ink); }
+.discovery__people { display: grid; gap: 4px; margin-top: 8px; }
+.discovery__people button { padding: 5px 0; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.discovery__people button span { color: var(--muted); }
+.discovery__people button:hover { color: var(--brass); }
+.discovery__wedding + .discovery__wedding { margin-top: 12px; border-top: 1px solid var(--line); }
+.discovery button:focus-visible, .discovery summary:focus-visible, .discovery select:focus-visible, .discovery a:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.ancestor-canvas--details-open .discovery { padding-right: 350px; }
 .surname-river { height: 100%; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; cursor: auto; padding: 24px; }
 .surname-river__header { max-width: 720px; color: var(--muted); font: 12px/1.5 var(--font-ui); }
 .surname-river__header h2 { margin: 0 0 8px; color: var(--ink); font: 600 28px var(--font-display); }
@@ -320,7 +339,7 @@ button, input { font: inherit; }
 .storybook-chapter__artifacts .mosaic-person { margin-bottom: 0; }
 .storybook__end { margin: 36px 0; color: var(--muted); text-align: center; font: 11px var(--font-ui); }
 .ancestor-canvas--details-open .storybook { padding-right: 374px; }
-@media (max-width: 700px) { .ancestor-canvas--details-open .mosaic-gallery, .ancestor-canvas--details-open .famous-relatives, .ancestor-canvas--details-open .surname-river { padding-right: 16px; } }
+@media (max-width: 700px) { .ancestor-canvas--details-open .mosaic-gallery, .ancestor-canvas--details-open .famous-relatives, .ancestor-canvas--details-open .surname-river, .ancestor-canvas--details-open .discovery { padding-right: 16px; } }
 @media (max-width: 700px) {
   .ancestor-canvas--details-open .storybook { padding-right: 24px; }
   .storybook-chapter { padding: 16px; }

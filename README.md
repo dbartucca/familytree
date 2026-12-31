@@ -21,6 +21,14 @@ their cards. Shared ancestors appear in their closest generation; only links
 between adjacent generations are drawn. Missing birth surnames appear as
 unknown rather than being replaced by married names.
 
+**Historical context** compares selected sourced events with blood relatives
+whose recorded birth and death years span the event year; matching years do
+not prove that someone witnessed an event. **Name origins** explores recorded
+first-name and birth-surname patterns without inferring etymology.
+**Anniversary spotlight** shows birthdays and weddings for a selected month
+and day (today by default), including a recorded spouse of a blood relative.
+All three use the focused person's recorded blood relatives.
+
 The Storybook view has four parts: the focused person, immediate family
 (recorded spouses, children, and parents), ancestors, and descendants.
 Relatives appear once, with immediate family first and other ancestors and

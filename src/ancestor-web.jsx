@@ -6,6 +6,7 @@ import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto
 import { collectBloodRelatives, collectWikipediaRelatives } from "./mosaic.js";
 import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 import { buildSurnameRiver } from "./surname-river.js";
+import { HISTORICAL_EVENTS, anniversaryEvents, namePatterns, peopleDuringYear } from "./family-discoveries.js";
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -1319,6 +1320,76 @@ function SurnameRiver({ river, onOpen }) {
   );
 }
 
+function DiscoveryPeople({ people, onOpen }) {
+  return <div className="discovery__people">{people.map((person) => (
+    <button type="button" key={person.id} onClick={() => onOpen(person)}>{fullName(person)} <span>{lifeDates(person)}</span></button>
+  ))}</div>;
+}
+
+function HistoricalContext({ people, onOpen }) {
+  const events = HISTORICAL_EVENTS.map((event) => ({ ...event, people: peopleDuringYear(people, event.year) }))
+    .filter((event) => event.people.length);
+  return <div className="discovery" tabIndex={0} aria-label="Historical context">
+    <h2>Historical context</h2>
+    <p>Selected historical events alongside recorded blood relatives whose birth and death years span the event year. Dates may be approximate; appearing here does not imply they witnessed an event.</p>
+    {events.length ? events.map((event) => <details className="discovery__card" key={event.year}>
+      <summary><strong>{event.year} · {event.title}</strong><span>{event.people.length} {event.people.length === 1 ? "person" : "people"}</span></summary>
+      <p><a href={event.url} target="_blank" rel="noreferrer">Read about this event on Wikipedia</a></p>
+      <DiscoveryPeople people={event.people.sort(birthOrder)} onOpen={onOpen} />
+    </details>) : <p>No events match relatives with recorded birth and death years.</p>}
+  </div>;
+}
+
+function NameOrigins({ people, onOpen }) {
+  const [field, setField] = useState("first_name");
+  const groups = useMemo(() => namePatterns(people, field), [people, field]);
+  return <div className="discovery" tabIndex={0} aria-label="Name origins">
+    <h2>Name origins &amp; patterns</h2>
+    <p>Explore names in your recorded blood relatives. Names are grouped without regard to capitalization; surnames use birth names. These patterns do not establish linguistic origins.</p>
+    <div className="discovery__controls" role="group" aria-label="Name type">
+      <button type="button" aria-pressed={field === "first_name"} onClick={() => setField("first_name")}>First names</button>
+      <button type="button" aria-pressed={field === "last_name"} onClick={() => setField("last_name")}>Surnames</button>
+    </div>
+    {groups.length ? groups.map((group) => <details className="discovery__card" key={group.name.toLocaleLowerCase()}>
+      <summary><strong>{cleanName(group.name)}</strong><span>{group.people.length} {group.people.length === 1 ? "person" : "people"}</span></summary>
+      <DiscoveryPeople people={[...group.people].sort(birthOrder)} onOpen={onOpen} />
+    </details>) : <p>No names are recorded.</p>}
+  </div>;
+}
+
+function AnniversarySpotlight({ people, peopleById, marriages, onOpen }) {
+  const today = new Date();
+  const [month, setMonth] = useState(today.getMonth() + 1);
+  const [day, setDay] = useState(today.getDate());
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const maxDay = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  const { birthdays, weddings } = anniversaryEvents(people, peopleById, marriages, month, day);
+  return <div className="discovery" tabIndex={0} aria-label="Anniversary spotlight">
+    <h2>Anniversary spotlight</h2>
+    <p>Birthdays and wedding anniversaries of recorded blood relatives. Dates require a recorded month and day.</p>
+    <div className="discovery__controls">
+      <label>Month <select value={month} onChange={(event) => {
+        const next = Number(event.target.value);
+        setMonth(next);
+        setDay((value) => Math.min(value, [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][next - 1]));
+      }}>{monthNames.map((name, index) => <option key={name} value={index + 1}>{name}</option>)}</select></label>
+      <label>Day <select value={day} onChange={(event) => setDay(Number(event.target.value))}>
+        {Array.from({ length: maxDay }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
+      </select></label>
+    </div>
+    <section className="discovery__card"><h3>Birthdays</h3>
+      {birthdays.length ? <DiscoveryPeople people={[...birthdays].sort(birthOrder)} onOpen={onOpen} /> : <p>No birthdays recorded for this date.</p>}
+    </section>
+    <section className="discovery__card"><h3>Wedding anniversaries</h3>
+      {weddings.length ? weddings.map(({ index, marriage, partners }) => <div key={index} className="discovery__wedding">
+        <DiscoveryPeople people={partners} onOpen={onOpen} />
+        {!partners.length && <span>Names not recorded</span>}
+        <span>{marriage.year ? `Married ${marriage.year}` : "Marriage year not recorded"}</span>
+      </div>) : <p>No wedding anniversaries recorded for this date.</p>}
+    </section>
+  </div>;
+}
+
 function WikipediaArticleText({ html, isFocus, biography = false }) {
   const sections = useMemo(() => {
     const document = new DOMParser().parseFromString(html, "text/html");
@@ -2502,7 +2573,12 @@ export default function AncestorWeb() {
     () => selectedPerson && viewMode === "surname-river" ? buildSurnameRiver(selectedPerson, peopleById) : null,
     [selectedPerson, peopleById, viewMode],
   );
-  const scrollView = viewMode === "mosaic" || viewMode === "storybook" || viewMode === "famous" || viewMode === "surname-river";
+  const discoveryView = ["historical-context", "name-origins", "anniversaries"].includes(viewMode);
+  const discoveryPeople = useMemo(
+    () => selectedPerson && discoveryView ? collectBloodRelatives(selectedPerson, peopleById) : null,
+    [selectedPerson, peopleById, discoveryView],
+  );
+  const scrollView = discoveryView || viewMode === "mosaic" || viewMode === "storybook" || viewMode === "famous" || viewMode === "surname-river";
   const timeline = useMemo(
     () => selectedPerson ? buildTimeline(selectedPerson, peopleById, marriages) : null,
     [selectedPerson, peopleById, marriages],
@@ -2521,6 +2597,8 @@ export default function AncestorWeb() {
   );
   const activeLayout = viewMode === "storybook"
     ? storybook
+    : discoveryView
+    ? discoveryPeople
     : viewMode === "surname-river"
     ? surnameRiver
     : viewMode === "famous"
@@ -2537,6 +2615,8 @@ export default function AncestorWeb() {
   const knownPeople = viewMode === "storybook"
     ? storybook ? storybook.immediate.length + [...storybook.ancestors, ...storybook.descendants]
       .reduce((count, generation) => count + generation.people.length, 0) : 0
+    : discoveryView
+    ? Math.max(0, (discoveryPeople?.length || 0) - 1)
     : viewMode === "surname-river"
     ? (surnameRiver?.peopleCount || 1) - 1
     : viewMode === "famous"
@@ -2603,7 +2683,7 @@ export default function AncestorWeb() {
 
   const fitView = useCallback((showAll = false) => {
     const container = containerRef.current;
-    if (!container || !activeLayout || viewMode === "mosaic" || viewMode === "storybook" || viewMode === "famous" || viewMode === "surname-river") return;
+    if (!container || !activeLayout || scrollView) return;
     if (viewMode === "timeline") {
       setView({
         scale: TIMELINE_INITIAL_SCALE,
@@ -2640,7 +2720,7 @@ export default function AncestorWeb() {
       x: container.clientWidth / 2 - (activeLayout.width / 2) * scale,
       y: container.clientHeight / 2 - (activeLayout.height / 2) * scale,
     });
-  }, [activeLayout, fan, timeline, viewMode]);
+  }, [activeLayout, fan, timeline, viewMode, scrollView]);
 
   useEffect(() => {
     fitView();
@@ -2974,6 +3054,10 @@ export default function AncestorWeb() {
             <div className="ancestor-depth">
               <div><label>SURNAME RIVER</label><p>Birth surnames across ancestral generations</p></div>
             </div>
+          ) : discoveryView ? (
+            <div className="ancestor-depth">
+              <div><label>FAMILY DISCOVERY</label><p>Explore recorded blood relatives</p></div>
+            </div>
           ) : viewMode === "storybook" ? (
             <div className="ancestor-depth">
               <div><label>FAMILY STORYBOOK</label><p>Follow your ancestors through the generations</p></div>
@@ -3017,6 +3101,9 @@ export default function AncestorWeb() {
                 <button type="button" aria-pressed={viewMode === "mosaic"} onClick={() => setViewMode("mosaic")}>Mosaic</button>
                 <button type="button" aria-pressed={viewMode === "famous"} onClick={() => setViewMode("famous")}>Famous relatives</button>
                 <button type="button" aria-pressed={viewMode === "surname-river"} onClick={() => setViewMode("surname-river")}>Surname river</button>
+                <button type="button" aria-pressed={viewMode === "historical-context"} onClick={() => setViewMode("historical-context")}>Historical context</button>
+                <button type="button" aria-pressed={viewMode === "name-origins"} onClick={() => setViewMode("name-origins")}>Name origins</button>
+                <button type="button" aria-pressed={viewMode === "anniversaries"} onClick={() => setViewMode("anniversaries")}>Anniversary spotlight</button>
                 <button type="button" aria-pressed={viewMode === "storybook"} onClick={() => setViewMode("storybook")}>Storybook</button>
                 <button type="button" aria-pressed={viewMode === "timeline"} onClick={() => setViewMode("timeline")}>Timeline</button>
                 <button type="button" aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}>Map</button>
@@ -3057,7 +3144,7 @@ export default function AncestorWeb() {
               ? `${map.mappedPlaceCount} locations · ${map.unmappedEventCount} not mapped`
               : viewMode === "mosaic" || viewMode === "famous"
                 ? "all recorded generations"
-                : viewMode === "storybook" || viewMode === "surname-river"
+                : viewMode === "storybook" || viewMode === "surname-river" || discoveryView
                   ? "all recorded generations"
                 : viewMode === "fan"
                 ? `${fan.maxDepth} generations back`
@@ -3071,7 +3158,7 @@ export default function AncestorWeb() {
       <section
         className={`ancestor-canvas${dragging ? " ancestor-canvas--dragging" : ""}${detailsPerson || selectedTimelineEvent || selectedMapCluster ? " ancestor-canvas--details-open" : ""}`}
         ref={containerRef}
-        aria-label={viewMode === "surname-river" ? "Surname river view" : viewMode === "famous" ? "Famous relatives view" : viewMode === "storybook" ? "Interactive family storybook" : viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
+        aria-label={discoveryView ? "Family discovery view" : viewMode === "surname-river" ? "Surname river view" : viewMode === "famous" ? "Famous relatives view" : viewMode === "storybook" ? "Interactive family storybook" : viewMode === "mosaic" ? "Interactive ancestor mosaic" : viewMode === "fan" ? "Interactive ancestor fan chart" : viewMode === "timeline" ? "Interactive family timeline" : viewMode === "map" ? "Interactive family event map" : "Interactive ancestor graph"}
         onPointerDown={scrollView ? undefined : onPointerDown}
         onPointerMove={scrollView ? undefined : onPointerMove}
         onPointerUp={scrollView ? undefined : onPointerUp}
@@ -3087,6 +3174,12 @@ export default function AncestorWeb() {
           <>
             {viewMode === "storybook" ? (
               <Storybook key={selectedId} story={storybook} peopleById={peopleById} locationsById={locationsById} marriages={marriages} onOpen={openPersonDetails} onOpenArtifact={setSelectedArtifact} />
+            ) : viewMode === "historical-context" ? (
+              <HistoricalContext key={selectedId} people={discoveryPeople} onOpen={openPersonDetails} />
+            ) : viewMode === "name-origins" ? (
+              <NameOrigins key={selectedId} people={discoveryPeople} onOpen={openPersonDetails} />
+            ) : viewMode === "anniversaries" ? (
+              <AnniversarySpotlight key={selectedId} people={discoveryPeople} peopleById={peopleById} marriages={marriages} onOpen={openPersonDetails} />
             ) : viewMode === "surname-river" ? (
               <SurnameRiver key={selectedId} river={surnameRiver} onOpen={openPersonDetails} />
             ) : viewMode === "famous" ? (
