@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Papa from "papaparse";
 import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Minus, Pause, Play, Plus, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import "./ancestor-web.css";
+import { fetchWikipediaArtifacts, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
 const PHOTOS_BASE = `${import.meta.env.BASE_URL}photos/`;
@@ -42,7 +43,6 @@ const STYLE_PRESETS = [
   { id: "lavender", label: "Lavender" },
   { id: "sunset", label: "Sunset" },
 ];
-const wikipediaArticleCache = new Map();
 
 function fetchCsv(url) {
   const versionedUrl = new URL(url, window.location.href);
@@ -58,49 +58,6 @@ function fetchCsv(url) {
       error: (error) => reject(error),
     });
   });
-}
-
-function getWikipediaPage(link) {
-  const url = new URL(String(link || "").trim());
-  if (url.protocol !== "https:" || !/^[a-z0-9-]+\.wikipedia\.org$/i.test(url.hostname)) {
-    throw new Error("This is not a supported Wikipedia article link.");
-  }
-  const match = url.pathname.match(/^\/wiki\/(.+)$/);
-  if (!match) throw new Error("The Wikipedia link does not point to an article.");
-  const title = match[1].split("/").map((part) => decodeURIComponent(part).replace(/_/g, " ")).join("/");
-  if (!title.trim()) throw new Error("The Wikipedia link does not include an article title.");
-  return {
-    articleUrl: `https://${url.hostname}/wiki/${match[1]}`,
-    host: url.hostname,
-    title,
-    encodedTitle: title.split("/").map(encodeURIComponent).join("/"),
-  };
-}
-
-async function fetchWikipediaSummary(page) {
-  const response = await fetch(`https://${page.host}/api/rest_v1/page/summary/${page.encodedTitle}`, {
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) throw new Error(`Wikipedia summary request failed (${response.status}).`);
-  const result = await response.json();
-  return {
-    title: result.title || page.title.replace(/_/g, " "),
-    description: result.description || "",
-    extract: result.extract || "",
-  };
-}
-
-function fetchWikipediaArticle(link) {
-  const page = getWikipediaPage(link);
-  const cached = wikipediaArticleCache.get(page.articleUrl);
-  if (cached) return cached;
-
-  const request = fetchWikipediaSummary(page).then(
-    (summary) => ({ articleUrl: page.articleUrl, summary, summaryError: "" }),
-    (error) => ({ articleUrl: page.articleUrl, summary: null, summaryError: error.message }),
-  );
-  wikipediaArticleCache.set(page.articleUrl, request);
-  return request;
 }
 
 function cleanName(value) {
@@ -1068,38 +1025,51 @@ function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
   ].join(" ");
 }
 
+// Local photos (jpg, then png) win; otherwise the person's Wikipedia article supplies one.
+function usePersonPhoto(person) {
+  const link = String(person.wikipedia || "").trim();
+  const initial = { personId: person.id, source: "jpg", wikipedia: null };
+  const [state, setState] = useState(initial);
+  const current = state.personId === person.id ? state : initial;
+
+  useEffect(() => {
+    if (current.source !== "wikipedia" || current.wikipedia) return undefined;
+    let active = true;
+    const finish = (image) => {
+      if (active) setState({ personId: person.id, source: image ? "wikipedia" : "none", wikipedia: image });
+    };
+    Promise.resolve()
+      .then(() => fetchWikipediaPhoto(link))
+      .then(finish, () => finish(null));
+    return () => { active = false; };
+  }, [person.id, link, current.source, current.wikipedia]);
+
+  const localUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${current.source}`;
+  const url = current.source === "jpg" || current.source === "png"
+    ? localUrl
+    : current.wikipedia?.src || "";
+
+  function onError() {
+    const next = current.source === "jpg" ? "png" : current.source === "png" && link ? "wikipedia" : "none";
+    setState({ personId: person.id, source: next, wikipedia: null });
+  }
+
+  return { url, pageUrl: current.wikipedia?.pageUrl || "", onError };
+}
+
 function PersonCard({ node, isRoot, onOpen }) {
   const person = node.person;
   const label = fullName(person);
   const nameParts = chartNameParts(person);
-  const [photoState, setPhotoState] = useState({
-    personId: person.id,
-    extension: "jpg",
-    available: true,
-  });
-  const photo = photoState.personId === person.id
-    ? photoState
-    : { personId: person.id, extension: "jpg", available: true };
-  const hasPhoto = photo.available;
+  const photo = usePersonPhoto(person);
+  const hasPhoto = Boolean(photo.url);
   const photoId = `ancestor-photo-${String(node.key).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-  const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photo.extension}`;
   const nameX = hasPhoto ? 62 : 14;
   const nameWidth = NODE_WIDTH - nameX - 14;
   const givenLine = nameParts.fullGiven || nameParts.surnameLine || "Unknown";
   const surnameLine = nameParts.fullGiven ? nameParts.surnameLine : "";
   const givenWidth = Math.min(nameWidth, givenLine.length * 6.2);
   const surnameWidth = Math.min(nameWidth, surnameLine.length * 6.2);
-
-  function onPhotoError() {
-    setPhotoState((current) => {
-      const currentPhoto = current.personId === person.id
-        ? current
-        : { personId: person.id, extension: "jpg", available: true };
-      return currentPhoto.extension === "jpg"
-        ? { ...currentPhoto, extension: "png" }
-        : { ...currentPhoto, available: false };
-    });
-  }
 
   return (
     <g
@@ -1126,14 +1096,14 @@ function PersonCard({ node, isRoot, onOpen }) {
           </defs>
           <image
             className="ancestor-node__photo"
-            href={photoUrl}
+            href={photo.url}
             x="8"
             y="16"
             width="46"
             height="52"
             preserveAspectRatio="xMidYMid slice"
             clipPath={`url(#${photoId})`}
-            onError={onPhotoError}
+            onError={photo.onError}
           />
           <rect className="ancestor-node__photo-frame" x="8" y="16" width="46" height="52" rx="6" />
         </>
@@ -1157,28 +1127,40 @@ function PersonCard({ node, isRoot, onOpen }) {
   );
 }
 
-function WikipediaPersonSection({ person }) {
-  const [article, setArticle] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+const WIKIPEDIA_TABS = [["summary", "Summary"], ["artifacts", "Artifacts"]];
+
+function useWikipediaRequest(load, link, enabled) {
+  const [state, setState] = useState({ link: "", data: null, error: "" });
 
   useEffect(() => {
+    if (!enabled) return undefined;
     let active = true;
-    setArticle(null);
-    setLoading(true);
-    setError("");
-    fetchWikipediaArticle(person.wikipedia)
-      .then((result) => {
-        if (active) setArticle(result);
-      })
-      .catch((requestError) => {
-        if (active) setError(requestError.message || "Wikipedia content could not be loaded.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    setState({ link: "", data: null, error: "" });
+    Promise.resolve()
+      .then(() => load(link))
+      .then(
+        (data) => { if (active) setState({ link, data, error: "" }); },
+        (error) => { if (active) setState({ link, data: null, error: error.message || "Wikipedia content could not be loaded." }); },
+      );
     return () => { active = false; };
-  }, [person.id, person.wikipedia]);
+  }, [load, link, enabled]);
+
+  return { ...state, loading: state.link !== link };
+}
+
+function WikipediaPersonSection({ person }) {
+  const [tab, setTab] = useState("summary");
+  const summary = useWikipediaRequest(fetchWikipediaSummary, person.wikipedia, true);
+  const artifacts = useWikipediaRequest(fetchWikipediaArtifacts, person.wikipedia, tab === "artifacts");
+  const request = tab === "summary" ? summary : artifacts;
+
+  function onTabKeyDown(event) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tab === "summary" ? "artifacts" : "summary";
+    setTab(next);
+    document.getElementById(`wikipedia-tab-${next}`)?.focus();
+  }
 
   let page;
   try {
@@ -1190,21 +1172,57 @@ function WikipediaPersonSection({ person }) {
   return (
     <section className="ancestor-person-panel__section ancestor-wikipedia" aria-label="Wikipedia information">
       <h3>Wikipedia</h3>
+      <div className="ancestor-wikipedia__tabs" role="tablist" aria-label="Wikipedia information">
+        {WIKIPEDIA_TABS.map(([id, label]) => (
+          <button
+            type="button"
+            key={id}
+            id={`wikipedia-tab-${id}`}
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls="wikipedia-tabpanel"
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+            onKeyDown={onTabKeyDown}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div
+        id="wikipedia-tabpanel"
         className="ancestor-wikipedia__content"
+        role="tabpanel"
+        aria-labelledby={`wikipedia-tab-${tab}`}
         aria-live="polite"
+        tabIndex={0}
       >
-        {loading ? (
+        {request.loading ? (
           <p>Loading Wikipedia information…</p>
-        ) : error ? (
-          <p role="status">{error}</p>
-        ) : article?.summary?.extract ? (
-          <>
-            {article.summary.description && <p className="ancestor-wikipedia__description">{article.summary.description}</p>}
-            <p>{article.summary.extract}</p>
-          </>
+        ) : request.error ? (
+          <p role="status">{request.error}</p>
+        ) : tab === "summary" ? (
+          summary.data.extract ? (
+            <>
+              {summary.data.description && <p className="ancestor-wikipedia__description">{summary.data.description}</p>}
+              <p>{summary.data.extract}</p>
+            </>
+          ) : (
+            <p>No summary is available for this article.</p>
+          )
+        ) : artifacts.data.length ? (
+          <ul className="ancestor-wikipedia__artifacts">
+            {artifacts.data.map((item) => (
+              <li key={item.fileName}>
+                <a href={item.pageUrl} target="_blank" rel="noreferrer">
+                  <img src={item.src} alt={item.caption || item.fileName} loading="lazy" />
+                  <span>{item.caption || item.fileName.replace(/\.[^.]+$/, "")}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p>{article?.summaryError || "No summary is available for this article."}</p>
+          <p>No photos or documents are available for this article.</p>
         )}
       </div>
       {page && (
@@ -1734,9 +1752,7 @@ function FanChart({ chart, scale, onOpen }) {
 }
 
 function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, onOpen }) {
-  const [photoExtension, setPhotoExtension] = useState("jpg");
-  const [hasPhoto, setHasPhoto] = useState(true);
-  const photoUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${photoExtension}`;
+  const photo = usePersonPhoto(person);
   const centerName = cleanName(person.first_name?.trim())
     || cleanName(person.last_name?.trim())
     || cleanName(person.married_name?.trim())
@@ -1772,11 +1788,6 @@ function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, 
     .map(([id, dates]) => ({ person: peopleById.get(id), dates }))
     .sort((a, b) => birthOrder(a.person, b.person));
 
-  function onPhotoError() {
-    if (photoExtension === "jpg") setPhotoExtension("png");
-    else setHasPhoto(false);
-  }
-
   return (
     <aside className="ancestor-person-panel" aria-label={`Details for ${fullName(person)}`}>
       <div className="ancestor-person-panel__header">
@@ -1787,14 +1798,19 @@ function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, 
         {`Center Chart on ${centerName}`}
       </button>
       <div className="ancestor-person-panel__identity">
-        {hasPhoto && (
-          <img
-            className="ancestor-person-panel__photo"
-            src={photoUrl}
-            alt={`Portrait of ${fullName(person)}`}
-            onError={onPhotoError}
-          />
-        )}
+        {photo.url && (() => {
+          const image = (
+            <img
+              className="ancestor-person-panel__photo"
+              src={photo.url}
+              alt={`Portrait of ${fullName(person)}`}
+              onError={photo.onError}
+            />
+          );
+          return photo.pageUrl
+            ? <a href={photo.pageUrl} target="_blank" rel="noreferrer" title="Photo source on Wikipedia">{image}</a>
+            : image;
+        })()}
         <div>
           <h2>{fullName(person)}</h2>
           <p>{person.gender === "F" ? "Female" : person.gender === "M" ? "Male" : "Person"}</p>
