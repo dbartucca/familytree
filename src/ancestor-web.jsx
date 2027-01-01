@@ -78,12 +78,16 @@ function cleanName(value) {
     .join("");
 }
 
+function formatSuffix(value) {
+  return (value || "").toUpperCase();
+}
+
 function chartNameParts(person) {
   const first = cleanName(person.first_name);
   const middle = cleanName(person.middle_name);
   const last = cleanName(person.last_name || person.married_name);
   const middleInitial = middle ? `${middle.charAt(0)}.` : "";
-  const suffix = cleanName(person.suffix);
+  const suffix = formatSuffix(person.suffix);
   return {
     firstInitial: first ? `${first.charAt(0)}.` : "",
     fullGiven: [first, middleInitial].filter(Boolean).join(" "),
@@ -93,9 +97,11 @@ function chartNameParts(person) {
 
 function fullName(person) {
   if (!person) return "Unknown";
-  return [person.first_name, person.middle_name, person.last_name, person.suffix]
+  return [
+    ...[person.first_name, person.middle_name, person.last_name].filter(Boolean).map(cleanName),
+    formatSuffix(person.suffix),
+  ]
     .filter(Boolean)
-    .map(cleanName)
     .join(" ");
 }
 
@@ -103,7 +109,7 @@ function timelineName(person) {
   const first = cleanName(person.first_name);
   const middle = cleanName(person.middle_name);
   const last = cleanName(person.last_name || person.married_name);
-  const suffix = cleanName(person.suffix);
+  const suffix = formatSuffix(person.suffix);
   return [first, middle ? `${middle.charAt(0)}.` : "", last, suffix].filter(Boolean).join(" ");
 }
 
