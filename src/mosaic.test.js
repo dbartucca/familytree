@@ -19,11 +19,14 @@ test("indexes single and shared census records while preserving other PDF names"
 test("indexes shared image IDs without changing legacy artifact names", () => {
   assert.deepEqual(photoPersonIds("10_20_300.JPG"), ["10", "20", "300"]);
   assert.deepEqual(photoPersonIds("10_10_20.png"), ["10", "20"]);
+  assert.deepEqual(photoPersonIds("10.webp"), ["10"]);
+  assert.deepEqual(photoPersonIds("10_20_300.webp"), ["10", "20", "300"]);
   assert.deepEqual(photoPersonIds("300_family.png"), ["300"]);
   assert.deepEqual(photoPersonIds("300-obituary.pdf"), ["300"]);
   assert.deepEqual(photoPersonIds("10_20.pdf"), ["10"]);
   assert.deepEqual(photoPersonIds("notes.txt"), []);
   assert.equal(isSharedPhoto("photos/10_20_300.JPG"), true);
+  assert.equal(isSharedPhoto("photos/10_20_300.webp"), true);
   assert.equal(isSharedPhoto("photos/300_family.png"), false);
   const byPerson = indexPhotoFiles([
     { ids: photoPersonIds("10_20_300.JPG"), path: "photos/10_20_300.JPG" },

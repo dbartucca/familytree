@@ -18,7 +18,7 @@ select a name for details, or open an item for a larger view and its source. Loc
 `public/photos/` or `public/data/photos/` are associated with a person by ID
 (for example `300.jpg`, `300.jpeg`, `300_family.png`, or `300-record.pdf`); Wikipedia
 artifacts are loaded as you browse.
-For person portraits, `public/photos/<id>.jpg`, `<id>.png`, and `<id>.jpeg`
+For person portraits, `public/photos/<id>.jpg`, `<id>.png`, `<id>.jpeg`, and `<id>.webp`
 are tried in that order before falling back to Wikipedia.
 Name an obituary `<id>-obituary.pdf` to include it with a person's family
 artifacts. For a photo of multiple people, use underscore-separated IDs, such

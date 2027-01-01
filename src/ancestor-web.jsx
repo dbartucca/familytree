@@ -1117,7 +1117,7 @@ function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
   ].join(" ");
 }
 
-// Local photos (jpg, png, then jpeg) win; otherwise the person's Wikipedia article supplies one.
+// Local photos (jpg, png, jpeg, then webp) win; otherwise Wikipedia supplies one.
 function usePersonPhoto(person) {
   const link = String(person.wikipedia || "").trim();
   const initial = { personId: person.id, source: "jpg", wikipedia: null };
@@ -1137,12 +1137,12 @@ function usePersonPhoto(person) {
   }, [person.id, link, current.source, current.wikipedia]);
 
   const localUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${current.source}`;
-  const url = current.source === "jpg" || current.source === "png" || current.source === "jpeg"
+  const url = current.source === "jpg" || current.source === "png" || current.source === "jpeg" || current.source === "webp"
     ? localUrl
     : current.wikipedia?.src || "";
 
   function onError() {
-    const next = current.source === "jpg" ? "png" : current.source === "png" ? "jpeg" : current.source === "jpeg" && link ? "wikipedia" : "none";
+    const next = current.source === "jpg" ? "png" : current.source === "png" ? "jpeg" : current.source === "jpeg" ? "webp" : current.source === "webp" && link ? "wikipedia" : "none";
     setState({ personId: person.id, source: next, wikipedia: null });
   }
 
