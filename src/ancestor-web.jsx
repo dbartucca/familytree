@@ -512,7 +512,7 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
           slot: partnerOffset,
           kind: "co-parent",
           path: `${path}.partner.${partner.id}`,
-          side: partnerLabel(partner, parentNode.person.id, "co-parent"),
+          side: parentNode.person.id === root.id ? partnerLabel(partner, root.id, "co-parent") : null,
           x: partnerOffset * COLUMN_GAP,
           y: parentNode.y,
         };
@@ -543,7 +543,7 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
     });
   }
 
-  // Label the card beside someone as their husband or wife when a marriage is recorded.
+  // Label the focused person's partner as husband or wife when a marriage is recorded.
   function partnerLabel(partner, personId, fallback) {
     const married = marriages.some(({ husband, wife }) =>
       (husband === partner.id && wife === personId) || (wife === partner.id && husband === personId));
@@ -621,7 +621,7 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
             depth: node.depth,
             kind: "co-parent",
             path: `${node.path}.spouse.${spouseId}`,
-            side: partnerLabel(peopleById.get(spouseId), node.person.id, "co-parent"),
+            side: node.person.id === root.id ? partnerLabel(peopleById.get(spouseId), root.id, "co-parent") : null,
             x: node.x + spouseCount * COLUMN_GAP,
             y: node.y,
           };
@@ -1722,6 +1722,14 @@ function Storybook({ story, peopleById, locationsById, marriages, onOpen, onOpen
   );
 }
 
+function cardRelationship(node) {
+  const { gender } = node.person;
+  if (node.kind === "ancestor" || node.kind === "descendant") return storyRelationship(node.depth, gender);
+  if (node.kind === "sibling") return gender === "M" ? "Brother" : gender === "F" ? "Sister" : "Sibling";
+  // Only the focused person's partner is labelled; in-laws and other non-blood relatives are not.
+  return node.side || "";
+}
+
 function PersonCard({ node, isRoot, onOpen }) {
   const person = node.person;
   const label = fullName(person);
@@ -1784,8 +1792,8 @@ function PersonCard({ node, isRoot, onOpen }) {
       <text className="ancestor-node__dates" x={nameX} y="68">
         {hasPhoto ? compactLifeDates(person) : lifeDates(person)}
       </text>
-      <text className="ancestor-node__detail" x={NODE_WIDTH - 14} y="19" textAnchor="end">
-        {isRoot ? "FOCUS" : node.side?.toUpperCase()}
+      <text className="ancestor-node__detail" x={NODE_WIDTH - 14} y="13" textAnchor="end">
+        {isRoot ? "FOCUS" : cardRelationship(node).toUpperCase().replace(/(\d)X /, "$1x ")}
       </text>
     </g>
   );
