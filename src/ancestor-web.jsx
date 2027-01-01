@@ -1765,7 +1765,6 @@ function PersonCard({ node, isRoot, onOpen }) {
           <rect className="ancestor-node__photo-frame" x="8" y="16" width="46" height="52" rx="6" />
         </>
       )}
-      <circle className="ancestor-node__dot" cx={hasPhoto ? nameX + 2 : 16} cy="18" r="4" />
       <text className="ancestor-node__name" x={nameX} y={surnameLine ? 39 : 46} textLength={givenWidth} lengthAdjust="spacingAndGlyphs">
         {givenLine}
       </text>
@@ -2350,7 +2349,6 @@ function FamilyConnector({ family }) {
   return (
     <g className="ancestor-family-connector" pointerEvents="none">
       <path className="ancestor-family-link" d={segments.join(" ")} />
-      <circle className="ancestor-family-dot" cx={junctionX} cy={junctionY} r="4" />
     </g>
   );
 }
@@ -3666,9 +3664,7 @@ export default function AncestorWeb() {
             <span><i className="ancestor-legend-dot ancestor-legend-dot--death" /> Death</span>
             {viewMode === "map" && <span><i className="ancestor-legend-dot ancestor-legend-dot--cluster" /> Event cluster</span>}
           </>
-        ) : (
-          <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
-        )}
+        ) : null}
         <span className="ancestor-footer-tip">{scrollView ? "Scroll to explore" : <>Drag or scroll to move <b>·</b> Pinch or Ctrl+scroll to zoom</>}</span>
       </footer>
     </main>
