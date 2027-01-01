@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Menu,
 import PdfPreview from "./pdf-preview.jsx";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
-import { collectBloodRelatives, collectWikipediaRelatives } from "./mosaic.js";
+import { collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isSharedPhoto } from "./mosaic.js";
 import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 import { buildSurnameRiver } from "./surname-river.js";
 import { HISTORICAL_EVENTS, anniversaryEvents, namePatterns, peopleDuringYear } from "./family-discoveries.js";
@@ -1149,11 +1149,7 @@ function usePersonPhoto(person) {
   return { url, pageUrl: current.wikipedia?.pageUrl || "", onError };
 }
 
-const mosaicFilesByPerson = new Map();
-photoFiles.forEach((file) => {
-  if (!mosaicFilesByPerson.has(file.id)) mosaicFilesByPerson.set(file.id, []);
-  mosaicFilesByPerson.get(file.id).push(file.path);
-});
+const mosaicFilesByPerson = indexPhotoFiles(photoFiles);
 
 function ArtifactViewer({ artifact, onClose }) {
   const dialogRef = useRef(null);
@@ -1187,7 +1183,7 @@ function ArtifactViewer({ artifact, onClose }) {
   );
 }
 
-function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideName = false, collage = false }) {
+function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideName = false, collage = false, collageFiles }) {
   const [artifacts, setArtifacts] = useState([]);
   const [loading, setLoading] = useState(Boolean(person.wikipedia));
   const [nearby, setNearby] = useState(false);
@@ -1219,7 +1215,7 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
     }
     return () => { active = false; };
   }, [person.wikipedia, nearby]);
-  const files = mosaicFilesByPerson.get(person.id) || [];
+  const files = collage ? collageFiles : mosaicFilesByPerson.get(person.id) || [];
   if (!isFocus && !loading && !files.length && !artifacts.length) return null;
   if (collage) {
     return (
@@ -1246,7 +1242,7 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
   }
   // In Storybook a lone photo is already the chapter portrait. The empty section
   // stays so Wikipedia artifacts still load when it scrolls into view.
-  if (hideName && (loading || (files.length + artifacts.length <= 1 && !files.some((path) => /\.pdf$/i.test(path))))) {
+  if (hideName && (loading || (files.length + artifacts.length <= 1 && !files.some((path) => /\.pdf$/i.test(path) || isSharedPhoto(path))))) {
     return <section className="mosaic-person" ref={sectionRef} />;
   }
   return (
@@ -1291,6 +1287,7 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   const focusRef = useRef(null);
   const focusIndex = people.findIndex((person) => person.id === focusId);
   const focusName = cleanName(people[focusIndex]?.first_name?.trim()) || "person";
+  const collageFiles = useMemo(() => collageFilesByPerson(people, mosaicFilesByPerson), [people]);
   useLayoutEffect(() => {
     if (!jumpPending || !focusRef.current) return;
     focusRef.current.scrollIntoView({ block: "start" });
@@ -1307,7 +1304,7 @@ function MosaicGallery({ people, onOpen, onOpenArtifact, focusId }) {
   return (
     <div className="mosaic-gallery">
       {people.length ? <div className={collage ? "mosaic-collage" : undefined}>{people.slice(0, limit).map((person) => (
-        <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} collage={collage} />
+        <MosaicPerson key={person.id} person={person} onOpen={onOpen} onOpenArtifact={onOpenArtifact} isFocus={person.id === focusId} focusRef={focusRef} collage={collage} collageFiles={collageFiles.get(person.id)} />
       ))}</div> : <p>No photos or documents are recorded for these relatives.</p>}
       {limit < people.length && <div ref={sentinel} className="mosaic-gallery__more">Loading more relatives…</div>}
       <div className="mosaic-gallery__toolbar">
@@ -2452,6 +2449,7 @@ function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, 
   const photo = usePersonPhoto(person);
   const localFiles = mosaicFilesByPerson.get(person.id) || [];
   const hasWikipedia = Boolean(String(person.wikipedia || "").trim());
+  const hasArtifactSection = hasWikipedia || localFiles.length > 1 || localFiles.some(isSharedPhoto);
   const centerName = cleanName(person.first_name?.trim())
     || cleanName(person.last_name?.trim())
     || cleanName(person.married_name?.trim())
@@ -2523,13 +2521,13 @@ function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, 
         {person.married_name && <div><dt>Married name</dt><dd>{person.married_name}</dd></div>}
         {person.military && <div><dt>Military</dt><dd>{person.military}</dd></div>}
       </dl>
-      {person.description && (hasWikipedia || localFiles.length <= 1) && (
+      {person.description && (hasWikipedia || !hasArtifactSection) && (
         <section className="ancestor-person-panel__section">
           <h3>About</h3>
           <p>{person.description}</p>
         </section>
       )}
-      {(hasWikipedia || localFiles.length > 1) && <WikipediaPersonSection person={person} localFiles={localFiles} onOpenArtifact={onOpenArtifact} />}
+      {hasArtifactSection && <WikipediaPersonSection person={person} localFiles={localFiles} onOpenArtifact={onOpenArtifact} />}
       {spouses.length > 0 && (
         <section className="ancestor-person-panel__section">
           <h3>Spouse{spouses.length === 1 ? "" : "s"}</h3>

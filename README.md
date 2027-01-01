@@ -21,7 +21,9 @@ artifacts are loaded as you browse.
 For person portraits, `public/photos/<id>.jpg`, `<id>.png`, and `<id>.jpeg`
 are tried in that order before falling back to Wikipedia.
 Name an obituary `<id>-obituary.pdf` to include it with a person's family
-artifacts. Person cards show an Artifacts tab for multiple local files, and
+artifacts. For a photo of multiple people, use underscore-separated IDs, such
+as `10_20_300.jpg`. It appears for each person in their artifacts and Gallery,
+but only once in Collage. Person cards show an Artifacts tab for multiple local files, and
 combine local files with Wikipedia artifacts when a Wikipedia article is linked.
 The gallery is ordered by birth date (unknown dates last); use **Jump to [name]**
 to go directly to the focused person's artifacts or their place in the gallery.

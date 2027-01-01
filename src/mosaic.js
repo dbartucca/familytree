@@ -1,3 +1,40 @@
+// Only an entirely numeric underscore-separated image name denotes a shared photo.
+export function photoPersonIds(name) {
+  const match = name.match(/^(\d+(?:_\d+)*)\.(?:jpe?g|png|gif|webp)$/i);
+  if (match) return [...new Set(match[1].split("_"))];
+  const individual = name.match(/^(\d+)(?:[-_ ].*)?\.(?:jpe?g|png|gif|webp|pdf)$/i);
+  return individual ? [individual[1]] : [];
+}
+
+export function isSharedPhoto(path) {
+  return /(?:^|\/)\d+(?:_\d+)+\.(?:jpe?g|png|gif|webp)$/i.test(path);
+}
+
+export function indexPhotoFiles(files) {
+  const byPerson = new Map();
+  for (const { ids, path } of files) {
+    for (const id of ids) {
+      if (!byPerson.has(id)) byPerson.set(id, []);
+      byPerson.get(id).push(path);
+    }
+  }
+  return byPerson;
+}
+
+export function collageFilesByPerson(people, filesByPerson) {
+  const seen = new Set();
+  const result = new Map();
+  for (const person of people) {
+    const files = (filesByPerson.get(person.id) || []).filter((path) => {
+      if (seen.has(path)) return false;
+      seen.add(path);
+      return true;
+    });
+    result.set(person.id, files);
+  }
+  return result;
+}
+
 // Blood relatives are the descendants of any ancestor, plus the focus person's
 // descendants. Never traverse upward from a cousin into their unrelated parent.
 export function collectBloodRelatives(root, peopleById) {

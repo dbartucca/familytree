@@ -1,6 +1,36 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { collectBloodRelatives, collectWikipediaRelatives } from "./mosaic.js";
+import { collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isSharedPhoto, photoPersonIds } from "./mosaic.js";
+
+test("indexes shared image IDs without changing legacy artifact names", () => {
+  assert.deepEqual(photoPersonIds("10_20_300.JPG"), ["10", "20", "300"]);
+  assert.deepEqual(photoPersonIds("10_10_20.png"), ["10", "20"]);
+  assert.deepEqual(photoPersonIds("300_family.png"), ["300"]);
+  assert.deepEqual(photoPersonIds("300-obituary.pdf"), ["300"]);
+  assert.deepEqual(photoPersonIds("10_20.pdf"), ["10"]);
+  assert.deepEqual(photoPersonIds("notes.txt"), []);
+  assert.equal(isSharedPhoto("photos/10_20_300.JPG"), true);
+  assert.equal(isSharedPhoto("photos/300_family.png"), false);
+  const byPerson = indexPhotoFiles([
+    { ids: photoPersonIds("10_20_300.JPG"), path: "photos/10_20_300.JPG" },
+    { ids: photoPersonIds("20.jpg"), path: "photos/20.jpg" },
+  ]);
+  assert.deepEqual(byPerson.get("10"), ["photos/10_20_300.JPG"]);
+  assert.deepEqual(byPerson.get("20"), ["photos/10_20_300.JPG", "photos/20.jpg"]);
+  assert.deepEqual(byPerson.get("300"), ["photos/10_20_300.JPG"]);
+});
+
+test("collage shows shared files once, assigned to the first included person", () => {
+  const byPerson = indexPhotoFiles([
+    { ids: ["10", "20", "300"], path: "photos/10_20_300.jpg" },
+    { ids: ["20"], path: "photos/20.jpg" },
+  ]);
+  const result = collageFilesByPerson([{ id: "300" }, { id: "20" }, { id: "10" }], byPerson);
+  assert.deepEqual(result.get("300"), ["photos/10_20_300.jpg"]);
+  assert.deepEqual(result.get("20"), ["photos/20.jpg"]);
+  assert.deepEqual(result.get("10"), []);
+  assert.deepEqual(collageFilesByPerson([{ id: "20" }], byPerson).get("20"), ["photos/10_20_300.jpg", "photos/20.jpg"]);
+});
 
 test("includes ancestors, descendants, siblings and cousins, but not unrelated spouses", () => {
   const people = [
