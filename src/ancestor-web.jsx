@@ -22,7 +22,7 @@ const FAN_RING_WIDTH = 34;
 const FAN_RING_GAP = 3;
 const MIN_ZOOM = 0.06;
 const MAX_ZOOM = 100;
-const GENERATION_OPTIONS = [0, 3, 5, 7, 10];
+const GENERATION_OPTIONS = [0, 1, 3, 5, 7, 10];
 const TIMELINE_YEAR_WIDTH = 18;
 const TIMELINE_EVENT_CARD_HEIGHT = 58;
 const TIMELINE_LANE_GAP = 82;
@@ -244,9 +244,10 @@ function availableGenerations(root, limit, getRelatives) {
   return depth;
 }
 
-function buildWeb(root, peopleById, selectedAbove, selectedBelow, showSiblings) {
+function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, showSiblings, showSpouses) {
   const links = [];
   const families = [];
+  const spouseLinks = [];
   const childrenByParent = new Map();
   for (const person of peopleById.values()) {
     const parentIds = new Set([person.father_id, person.mother_id].filter(Boolean));
@@ -572,6 +573,52 @@ function buildWeb(root, peopleById, selectedAbove, selectedBelow, showSiblings) 
     });
   }
 
+  if (showSpouses) {
+    const spousesByPerson = new Map();
+    function addSpouses(first, second) {
+      if (!first || !second || first === second || !peopleById.has(first) || !peopleById.has(second)) return;
+      if (!spousesByPerson.has(first)) spousesByPerson.set(first, new Set());
+      spousesByPerson.get(first).add(second);
+    }
+    marriages.forEach(({ husband, wife }) => {
+      addSpouses(husband, wife);
+      addSpouses(wife, husband);
+    });
+    for (const person of peopleById.values()) {
+      addSpouses(person.father_id, person.mother_id);
+      addSpouses(person.mother_id, person.father_id);
+    }
+
+    for (const row of rows) {
+      const visibleIds = new Set(row.map((node) => node.person.id));
+      const ordered = [...row].sort((a, b) => a.x - b.x);
+      let shift = 0;
+      for (const node of ordered) {
+        node.x += shift;
+        let spouseCount = 0;
+        for (const spouseId of spousesByPerson.get(node.person.id) || []) {
+          if (visibleIds.has(spouseId)) continue;
+          visibleIds.add(spouseId);
+          shift += COLUMN_GAP;
+          spouseCount += 1;
+          const spouse = {
+            key: `${node.key}.spouse.${spouseId}`,
+            person: peopleById.get(spouseId),
+            depth: node.depth,
+            kind: "co-parent",
+            path: `${node.path}.spouse.${spouseId}`,
+            side: "spouse",
+            x: node.x + spouseCount * COLUMN_GAP,
+            y: node.y,
+          };
+          row.push(spouse);
+          spouseLinks.push({ key: spouse.key, from: node, to: spouse });
+        }
+      }
+    }
+    maxOffset = Math.max(maxOffset, ...rows.flat().map((node) => Math.abs(node.x / COLUMN_GAP)));
+  }
+
   const width = Math.max(1080, maxOffset * 2 * COLUMN_GAP + NODE_WIDTH + 120);
   const height = 152 + (aboveGenerations + belowGenerations) * ROW_GAP;
   rows.flat().forEach((node) => { node.x += width / 2; });
@@ -580,6 +627,7 @@ function buildWeb(root, peopleById, selectedAbove, selectedBelow, showSiblings) 
     rows,
     links,
     families,
+    spouseLinks,
     width,
     height,
     aboveGenerations,
@@ -2561,8 +2609,9 @@ export default function AncestorWeb() {
   const [locations, setLocations] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [aboveGenerations, setAboveGenerations] = useState(3);
-  const [belowGenerations, setBelowGenerations] = useState(0);
+  const [belowGenerations, setBelowGenerations] = useState(1);
   const [showSiblings, setShowSiblings] = useState(false);
+  const [showSpouses, setShowSpouses] = useState(false);
   const [viewMode, setViewMode] = useState(() => {
     const linkedView = new URLSearchParams(window.location.search).get("view")?.toLowerCase();
     // "tree" falls through to the default, whose internal id is still "web".
@@ -2658,9 +2707,9 @@ export default function AncestorWeb() {
   const detailsPerson = peopleById.get(detailsId);
   const web = useMemo(
     () => selectedPerson
-      ? buildWeb(selectedPerson, peopleById, aboveGenerations, belowGenerations, showSiblings)
+      ? buildWeb(selectedPerson, peopleById, marriages, aboveGenerations, belowGenerations, showSiblings, showSpouses)
       : null,
-    [selectedPerson, peopleById, aboveGenerations, belowGenerations, showSiblings],
+    [selectedPerson, peopleById, marriages, aboveGenerations, belowGenerations, showSiblings, showSpouses],
   );
   const fan = useMemo(
     () => selectedPerson ? buildFan(selectedPerson, peopleById) : null,
@@ -3194,9 +3243,16 @@ export default function AncestorWeb() {
                   type="checkbox"
                   checked={showSiblings}
                   onChange={(event) => setShowSiblings(event.target.checked)}
-                  aria-label="Show siblings in their generation only"
                 />
-                <span>Show siblings only</span>
+                <span>Show siblings</span>
+              </label>
+              <label className="ancestor-sibling-toggle">
+                <input
+                  type="checkbox"
+                  checked={showSpouses}
+                  onChange={(event) => setShowSpouses(event.target.checked)}
+                />
+                <span>Show spouses</span>
               </label>
             </div>
           ) : viewMode === "mosaic" ? (
@@ -3387,6 +3443,13 @@ export default function AncestorWeb() {
                     ))}
                     {web.families.map((family) => (
                       <FamilyConnector key={family.key} family={family} />
+                    ))}
+                    {web.spouseLinks.map(({ key, from, to }) => (
+                      <path
+                        key={key}
+                        className="ancestor-family-link"
+                        d={`M ${from.x} ${from.y + NODE_HEIGHT / 2} V ${from.y + NODE_HEIGHT / 2 + 12} H ${to.x} V ${to.y + NODE_HEIGHT / 2}`}
+                      />
                     ))}
                     {web.rows.flat().map((node) => (
                       <PersonCard

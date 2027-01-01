@@ -2,6 +2,12 @@
 
 [![Deploy to GitHub Pages](https://github.com/dbartucca/familytree/actions/workflows/deploy.yml/badge.svg)](https://github.com/dbartucca/familytree/actions/workflows/deploy.yml)
 
+The Tree view starts with three generations above and one below the focused
+person. **Show siblings** adds the focused person's siblings; **Show spouses**
+adds recorded spouses and co-parents of people already in the tree, including
+at the generation boundaries. Both options are off by default. Co-parents of
+visible children remain visible even when the spouse option is off.
+
 The Mosaic view collects photos and documents for the focused person's recorded
 blood relatives, including cousins, across all generations. Scroll to load more,
 select a name for details, or open an item for a larger view and its source. Local files in
