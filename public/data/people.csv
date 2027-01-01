@@ -937,7 +937,7 @@ id,first_name,middle_name,last_name,married_name,suffix,birth_year,birth_month,b
 937,ELEANOR,,DE GORGES,PECHE,,1268,,,304,,,,F,1314,,,306,,,,
 938,JOHN,,PECHE,,,1249,,,306,939,940,,M,1335,,,307,,,,
 939,MARGERY,MAUDE,DE HASTINGS,PECHE,,1222,,,308,941,942,,F,1264,,,74,,,,
-940,GILBERT,,PECHE,,,1218,,,309,943,944,,M,1291,5,25,310,,,,
+940,GILBERT,,PECHE,,,1218,,,309,,,,M,1291,5,25,310,,,,
 941,ADA,,LE SCOT,DE HASTINGS,,1200,1,1,311,,,,F,1241,,,,,,https://en.wikipedia.org/wiki/Ada_of_Huntingdon,2
 942,HENRY,,DE HASTINGS,,,1494,,,,,,,M,1250,,,,,,,
 943,TONY,N,MAMONE,,,1917,7,4,313,,,,M,2005,9,26,314,,,,
