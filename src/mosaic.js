@@ -1,9 +1,14 @@
-// Only an entirely numeric underscore-separated image name denotes a shared photo.
 export function photoPersonIds(name) {
+  const census = name.match(/^(\d+(?:_\d+)*)-census-\d{4}\.pdf$/i);
+  if (census) return [...new Set(census[1].split("_"))];
   const match = name.match(/^(\d+(?:_\d+)*)\.(?:jpe?g|png|gif|webp)$/i);
   if (match) return [...new Set(match[1].split("_"))];
   const individual = name.match(/^(\d+)(?:[-_ ].*)?\.(?:jpe?g|png|gif|webp|pdf)$/i);
   return individual ? [individual[1]] : [];
+}
+
+export function censusYear(path) {
+  return path.match(/(?:^|\/)\d+(?:_\d+)*-census-(\d{4})\.pdf$/i)?.[1] || null;
 }
 
 export function isSharedPhoto(path) {

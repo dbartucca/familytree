@@ -1,6 +1,20 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isSharedPhoto, photoPersonIds } from "./mosaic.js";
+import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isSharedPhoto, photoPersonIds } from "./mosaic.js";
+
+test("indexes single and shared census records while preserving other PDF names", () => {
+  assert.deepEqual(photoPersonIds("50_66_101-census-1926.pdf"), ["50", "66", "101"]);
+  assert.deepEqual(photoPersonIds("50-census-1926.PDF"), ["50"]);
+  assert.deepEqual(photoPersonIds("50_50_66-CENSUS-1926.PDF"), ["50", "66"]);
+  assert.deepEqual(photoPersonIds("50_66-record.pdf"), ["50"]);
+  assert.equal(censusYear("photos/50_66_101-census-1926.pdf"), "1926");
+  assert.equal(censusYear("photos/50_66-record.pdf"), null);
+  const path = "photos/50_66_101-census-1926.pdf";
+  const byPerson = indexPhotoFiles([{ ids: photoPersonIds(path.split("/").pop()), path }]);
+  for (const id of ["50", "66", "101"]) assert.deepEqual(byPerson.get(id), [path]);
+  const collage = collageFilesByPerson([{ id: "66" }, { id: "101" }, { id: "50" }], byPerson);
+  assert.deepEqual([...collage.values()].flat(), [path]);
+});
 
 test("indexes shared image IDs without changing legacy artifact names", () => {
   assert.deepEqual(photoPersonIds("10_20_300.JPG"), ["10", "20", "300"]);

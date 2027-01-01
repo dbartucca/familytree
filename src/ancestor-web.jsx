@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Menu,
 import PdfPreview from "./pdf-preview.jsx";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
-import { collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isSharedPhoto } from "./mosaic.js";
+import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isSharedPhoto } from "./mosaic.js";
 import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 import { buildSurnameRiver } from "./surname-river.js";
 import { HISTORICAL_EVENTS, anniversaryEvents, namePatterns, peopleDuringYear } from "./family-discoveries.js";
@@ -1224,7 +1224,7 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
         {files.map((path, index) => {
           const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
           const isPdf = /\.pdf$/i.test(path);
-          const caption = `Family collection · ${fullName(person)}`;
+          const caption = censusYear(path) ? `${censusYear(path)} census · ${fullName(person)}` : `Family collection · ${fullName(person)}`;
           return <button type="button" className="mosaic-collage__item" key={path} ref={index === 0 ? sectionRef : undefined} aria-label={`Open ${isPdf ? "document" : "photo"} of ${fullName(person)}`} onClick={() => onOpenArtifact({ src: url, pageUrl: url, caption, isPdf })}>
             {isPdf ? <PdfPreview url={url} className="mosaic-collage__document" /> : <img src={url} alt="" loading="lazy" />}
           </button>;
@@ -1257,11 +1257,12 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
       <div className="mosaic-person__items">
         {files.map((path) => {
           const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
+          const label = censusYear(path) ? `${censusYear(path)} census` : "Family collection";
           return <button type="button" key={path} className="mosaic-item" onClick={() => onOpenArtifact({
-            src: url, pageUrl: url, caption: `Family collection · ${fullName(person)}`, isPdf: /\.pdf$/i.test(path),
+            src: url, pageUrl: url, caption: `${label} · ${fullName(person)}`, isPdf: /\.pdf$/i.test(path),
           })}>
             {/\.pdf$/i.test(path) ? <PdfPreview url={url} className="mosaic-item__document" /> : <img src={url} alt={`Photo of ${fullName(person)}`} loading="lazy" />}
-            <span>Family collection</span>
+            <span>{label}</span>
           </button>;
         })}
         {artifacts.map((item) => (
@@ -1876,7 +1877,7 @@ function WikipediaPersonSection({ person, localFiles, onOpenArtifact }) {
               const url = `${import.meta.env.BASE_URL}${path.split("/").map(encodeURIComponent).join("/")}`;
               const isPdf = /\.pdf$/i.test(path);
               const name = path.split("/").pop().replace(/\.[^.]+$/, "");
-              const caption = /-obituary$/i.test(name) ? `Obituary · ${fullName(person)}` : `Family collection · ${name}`;
+              const caption = censusYear(path) ? `${censusYear(path)} census · ${fullName(person)}` : /-obituary$/i.test(name) ? `Obituary · ${fullName(person)}` : `Family collection · ${name}`;
               return (
                 <li key={path}>
                   <button type="button" onClick={() => onOpenArtifact({ src: url, pageUrl: url, caption, isPdf })}>
@@ -2449,7 +2450,7 @@ function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, 
   const photo = usePersonPhoto(person);
   const localFiles = mosaicFilesByPerson.get(person.id) || [];
   const hasWikipedia = Boolean(String(person.wikipedia || "").trim());
-  const hasArtifactSection = hasWikipedia || localFiles.length > 1 || localFiles.some(isSharedPhoto);
+  const hasArtifactSection = hasWikipedia || localFiles.length > 1 || localFiles.some((path) => isSharedPhoto(path) || censusYear(path));
   const centerName = cleanName(person.first_name?.trim())
     || cleanName(person.last_name?.trim())
     || cleanName(person.married_name?.trim())
