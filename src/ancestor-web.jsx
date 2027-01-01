@@ -3128,6 +3128,7 @@ export default function AncestorWeb() {
   }
 
   function onWheel(event) {
+    if (event.target.closest(".ancestor-person-panel")) return;
     event.preventDefault();
     const bounds = event.currentTarget.getBoundingClientRect();
     zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - bounds.left, event.clientY - bounds.top);
