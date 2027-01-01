@@ -8,6 +8,7 @@ import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikiped
 import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 import { buildSurnameRiver } from "./surname-river.js";
 import { HISTORICAL_EVENTS, anniversaryEvents, namePatterns, peopleDuringYear } from "./family-discoveries.js";
+import { GENERATION_OPTIONS, readTreeSettings, writeTreeSettings } from "./tree-url.js";
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
@@ -22,7 +23,6 @@ const FAN_RING_WIDTH = 34;
 const FAN_RING_GAP = 3;
 const MIN_ZOOM = 0.06;
 const MAX_ZOOM = 100;
-const GENERATION_OPTIONS = [0, 1, 3, 5, 7, 10];
 const TIMELINE_YEAR_WIDTH = 18;
 const TIMELINE_EVENT_CARD_HEIGHT = 58;
 const TIMELINE_LANE_GAP = 82;
@@ -2625,10 +2625,11 @@ export default function AncestorWeb() {
   const [marriages, setMarriages] = useState([]);
   const [locations, setLocations] = useState([]);
   const [selectedId, setSelectedId] = useState("");
-  const [aboveGenerations, setAboveGenerations] = useState(3);
-  const [belowGenerations, setBelowGenerations] = useState(1);
-  const [showSiblings, setShowSiblings] = useState(false);
-  const [showSpouses, setShowSpouses] = useState(false);
+  const [initialTreeSettings] = useState(() => readTreeSettings(window.location.search));
+  const [aboveGenerations, setAboveGenerations] = useState(initialTreeSettings.aboveGenerations);
+  const [belowGenerations, setBelowGenerations] = useState(initialTreeSettings.belowGenerations);
+  const [showSiblings, setShowSiblings] = useState(initialTreeSettings.showSiblings);
+  const [showSpouses, setShowSpouses] = useState(initialTreeSettings.showSpouses);
   const [viewMode, setViewMode] = useState(() => {
     const linkedView = new URLSearchParams(window.location.search).get("view")?.toLowerCase();
     // "tree" falls through to the default, whose internal id is still "web".
@@ -2707,8 +2708,9 @@ export default function AncestorWeb() {
     const url = new URL(window.location.href);
     url.searchParams.set("view", viewMode === "web" ? "tree" : viewMode);
     url.searchParams.set("id", selectedId);
+    writeTreeSettings(url.searchParams, { aboveGenerations, belowGenerations, showSiblings, showSpouses });
     window.history.replaceState(window.history.state, "", url);
-  }, [selectedId, viewMode]);
+  }, [selectedId, viewMode, aboveGenerations, belowGenerations, showSiblings, showSpouses]);
 
   useEffect(() => {
     function closeSearch(event) {

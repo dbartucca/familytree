@@ -8,6 +8,12 @@ adds recorded spouses and co-parents of people already in the tree, including
 at the generation boundaries. Both options are off by default. Co-parents of
 visible children remain visible even when the spouse option is off.
 
+Share tree settings using URL parameters, for example
+`?view=tree&id=45&sibs=y&spouses=y&genup=3&gendown=3`. Use `y` or `n` for
+`sibs` and `spouses`, and 0, 1, 3, 5, 7, or 10 for `genup` and `gendown`.
+Missing or invalid values use the defaults above. The URL updates when the
+controls change.
+
 On a trackpad, pinch to zoom the current view. In the tree, fan chart,
 timeline, and map, scroll with two fingers to pan. With a mouse, drag to pan and
 use Ctrl+scroll or the zoom buttons to zoom.
