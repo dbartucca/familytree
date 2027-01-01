@@ -3127,12 +3127,61 @@ export default function AncestorWeb() {
     });
   }
 
-  function onWheel(event) {
-    if (event.target.closest(".ancestor-person-panel")) return;
-    event.preventDefault();
-    const bounds = event.currentTarget.getBoundingClientRect();
-    zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - bounds.left, event.clientY - bounds.top);
-  }
+  // Trackpad pinches arrive as Ctrl+wheel (gesture events in Safari). React's wheel
+  // listeners are passive, so these are attached directly to stop the page zooming.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    container.style.removeProperty("--content-zoom");
+    let contentZoom = 1;
+    let gestureScale = 1;
+
+    function zoom(amount, clientX, clientY) {
+      if (scrollView) {
+        contentZoom = Math.max(0.6, Math.min(2.5, contentZoom * amount));
+        container.style.setProperty("--content-zoom", contentZoom);
+        return;
+      }
+      const bounds = container.getBoundingClientRect();
+      zoomBy(amount, clientX - bounds.left, clientY - bounds.top);
+    }
+
+    function onWheel(event) {
+      if (event.target.closest(".ancestor-person-panel, dialog")) return;
+      const pinch = event.ctrlKey || event.metaKey;
+      if (scrollView && !pinch) return;
+      event.preventDefault();
+      // Firefox can report lines rather than pixels.
+      const unit = event.deltaMode === 1 ? 16 : 1;
+      if (pinch) {
+        // Capped so one notch of a Ctrl+mouse wheel is not a huge jump.
+        const delta = Math.max(-25, Math.min(25, event.deltaY * unit));
+        zoom(Math.exp(-delta * 0.01), event.clientX, event.clientY);
+        return;
+      }
+      setView((current) => ({
+        ...current,
+        x: current.x - event.deltaX * unit,
+        y: current.y - event.deltaY * unit,
+      }));
+    }
+
+    function onGesture(event) {
+      if (event.target.closest(".ancestor-person-panel, dialog")) return;
+      event.preventDefault();
+      if (event.type === "gesturechange") zoom(event.scale / gestureScale, event.clientX, event.clientY);
+      gestureScale = event.scale;
+    }
+
+    // Touch screens pinch through pointer events instead.
+    const gestures = navigator.maxTouchPoints ? [] : ["gesturestart", "gesturechange"];
+    container.addEventListener("wheel", onWheel, { passive: false });
+    gestures.forEach((type) => container.addEventListener(type, onGesture));
+    return () => {
+      container.removeEventListener("wheel", onWheel);
+      gestures.forEach((type) => container.removeEventListener(type, onGesture));
+    };
+  }, [scrollView, viewMode]);
 
   return (
     <main className="ancestor-app" data-style={stylePreset}>
@@ -3389,7 +3438,6 @@ export default function AncestorWeb() {
         onPointerUp={scrollView ? undefined : onPointerUp}
         onPointerCancel={scrollView ? undefined : onPointerUp}
         onClickCapture={scrollView ? undefined : onCanvasClickCapture}
-        onWheel={scrollView ? undefined : onWheel}
       >
         {loadError ? (
           <div className="ancestor-message ancestor-message--error" role="alert">{loadError}</div>
@@ -3621,7 +3669,7 @@ export default function AncestorWeb() {
         ) : (
           <span><i className="ancestor-legend-dot" /> Recorded ancestor</span>
         )}
-        <span className="ancestor-footer-tip">{scrollView ? "Scroll to explore" : <>Drag to move <b>·</b> Scroll to zoom</>}</span>
+        <span className="ancestor-footer-tip">{scrollView ? "Scroll to explore" : <>Drag or scroll to move <b>·</b> Pinch or Ctrl+scroll to zoom</>}</span>
       </footer>
     </main>
   );

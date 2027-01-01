@@ -8,6 +8,10 @@ adds recorded spouses and co-parents of people already in the tree, including
 at the generation boundaries. Both options are off by default. Co-parents of
 visible children remain visible even when the spouse option is off.
 
+On a trackpad, pinch to zoom the current view. In the tree, fan chart,
+timeline, and map, scroll with two fingers to pan. With a mouse, drag to pan and
+use Ctrl+scroll or the zoom buttons to zoom.
+
 The Mosaic view collects photos and documents for the focused person's recorded
 blood relatives, including cousins, across all generations. Scroll to load more,
 select a name for details, or open an item for a larger view and its source. Local files in

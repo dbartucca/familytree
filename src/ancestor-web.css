@@ -227,6 +227,8 @@ button, input { font: inherit; }
 .ancestor-node__detail { fill: var(--brass); font: 8px var(--font-mono); letter-spacing: .08em; }
 .ancestor-node__photo { pointer-events: none; }
 .ancestor-node__photo-frame { fill: none; stroke: var(--node-border); stroke-width: 1; pointer-events: none; }
+/* Pinch zoom for the scrolling views; the floating toolbars keep their size. */
+.ancestor-canvas > :is(.mosaic-gallery, .famous-relatives, .discovery, .surname-river, .storybook) > :not(.mosaic-gallery__toolbar, .storybook-toolbar) { zoom: var(--content-zoom, 1); }
 .mosaic-gallery { height: 100%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; cursor: auto; padding: 12px clamp(16px, 4vw, 48px) 48px; }
 /* Floats at the bottom so it takes no room from the photos. */
 .mosaic-gallery__toolbar { position: sticky; bottom: -38px; z-index: 2; display: flex; align-items: center; gap: 2px; width: max-content; max-width: 100%; margin: 12px auto 0; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
