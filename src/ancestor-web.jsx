@@ -512,7 +512,7 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
           slot: partnerOffset,
           kind: "co-parent",
           path: `${path}.partner.${partner.id}`,
-          side: "co-parent",
+          side: partnerLabel(partner, parentNode.person.id, "co-parent"),
           x: partnerOffset * COLUMN_GAP,
           y: parentNode.y,
         };
@@ -541,6 +541,14 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
         );
       });
     });
+  }
+
+  // Label the card beside someone as their husband or wife when a marriage is recorded.
+  function partnerLabel(partner, personId, fallback) {
+    const married = marriages.some(({ husband, wife }) =>
+      (husband === partner.id && wife === personId) || (wife === partner.id && husband === personId));
+    if (!married) return fallback;
+    return partner.gender === "M" ? "husband" : partner.gender === "F" ? "wife" : "spouse";
   }
 
   if (belowGenerations > 0) {
@@ -613,7 +621,7 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
             depth: node.depth,
             kind: "co-parent",
             path: `${node.path}.spouse.${spouseId}`,
-            side: "spouse",
+            side: partnerLabel(peopleById.get(spouseId), node.person.id, "co-parent"),
             x: node.x + spouseCount * COLUMN_GAP,
             y: node.y,
           };
