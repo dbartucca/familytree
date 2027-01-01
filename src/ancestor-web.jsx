@@ -1722,11 +1722,11 @@ function PersonCard({ node, isRoot, onOpen }) {
   const hasPhoto = Boolean(photo.url);
   const photoId = `ancestor-photo-${String(node.key).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
   const nameX = hasPhoto ? 62 : 14;
-  const nameWidth = NODE_WIDTH - nameX - 14;
+  const nameWidth = NODE_WIDTH - nameX - 8;
   const givenLine = nameParts.fullGiven || nameParts.surnameLine || "Unknown";
   const surnameLine = nameParts.fullGiven ? nameParts.surnameLine : "";
-  const givenWidth = Math.min(nameWidth, givenLine.length * 6.2);
-  const surnameWidth = Math.min(nameWidth, surnameLine.length * 6.2);
+  const givenWidth = Math.min(nameWidth, givenLine.length * 7.2);
+  const surnameWidth = Math.min(nameWidth, surnameLine.length * 7.2);
 
   return (
     <g
@@ -1765,11 +1765,11 @@ function PersonCard({ node, isRoot, onOpen }) {
           <rect className="ancestor-node__photo-frame" x="8" y="16" width="46" height="52" rx="6" />
         </>
       )}
-      <text className="ancestor-node__name" x={nameX} y={surnameLine ? 39 : 46} textLength={givenWidth} lengthAdjust="spacingAndGlyphs">
+      <text className="ancestor-node__name" x={nameX} y={surnameLine ? 38 : 46} textLength={givenWidth} lengthAdjust="spacingAndGlyphs">
         {givenLine}
       </text>
       {surnameLine && (
-        <text className="ancestor-node__name" x={nameX} y="53" textLength={surnameWidth} lengthAdjust="spacingAndGlyphs">
+        <text className="ancestor-node__name" x={nameX} y="54" textLength={surnameWidth} lengthAdjust="spacingAndGlyphs">
           {surnameLine}
         </text>
       )}
@@ -2331,11 +2331,9 @@ function FamilyConnector({ family }) {
   const segments = [];
 
   if (partner) {
-    const coupleStart = Math.min(parent.x, partner.x) + NODE_WIDTH / 2;
-    const coupleEnd = Math.max(parent.x, partner.x) - NODE_WIDTH / 2;
     segments.push(`M ${parent.x} ${parent.y + NODE_HEIGHT / 2} V ${junctionY}`);
     segments.push(`M ${partner.x} ${partner.y + NODE_HEIGHT / 2} V ${junctionY}`);
-    segments.push(`M ${coupleStart} ${junctionY} H ${coupleEnd}`);
+    segments.push(`M ${parent.x} ${junctionY} H ${partner.x}`);
   } else {
     segments.push(`M ${parent.x} ${parent.y + NODE_HEIGHT / 2} V ${junctionY}`);
   }
