@@ -595,22 +595,22 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
     });
   }
 
-  if (showSpouses) {
-    const spousesByPerson = new Map();
-    function addSpouses(first, second) {
-      if (!first || !second || first === second || !peopleById.has(first) || !peopleById.has(second)) return;
-      if (!spousesByPerson.has(first)) spousesByPerson.set(first, new Set());
-      spousesByPerson.get(first).add(second);
-    }
-    marriages.forEach(({ husband, wife }) => {
-      addSpouses(husband, wife);
-      addSpouses(wife, husband);
-    });
-    for (const person of peopleById.values()) {
-      addSpouses(person.father_id, person.mother_id);
-      addSpouses(person.mother_id, person.father_id);
-    }
+  const spousesByPerson = new Map();
+  function addSpouses(first, second) {
+    if (!first || !second || first === second || !peopleById.has(first) || !peopleById.has(second)) return;
+    if (!spousesByPerson.has(first)) spousesByPerson.set(first, new Set());
+    spousesByPerson.get(first).add(second);
+  }
+  marriages.forEach(({ husband, wife }) => {
+    addSpouses(husband, wife);
+    addSpouses(wife, husband);
+  });
+  for (const person of peopleById.values()) {
+    addSpouses(person.father_id, person.mother_id);
+    addSpouses(person.mother_id, person.father_id);
+  }
 
+  if (showSpouses) {
     for (const row of rows) {
       const visibleIds = new Set(row.map((node) => node.person.id));
       const ordered = [...row].sort((a, b) => a.x - b.x);
@@ -682,6 +682,7 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
     links,
     families,
     spouseLinks,
+    spousesByPerson,
     width,
     height,
     aboveGenerations,
@@ -1974,7 +1975,25 @@ function WikipediaPersonSection({ person, localFiles, onOpenArtifact }) {
   );
 }
 
-function BoundaryArrow({ node, direction, onCenter }) {
+export function descendantArrowX(node, web) {
+  const spouseIds = web.spousesByPerson.get(node.person.id);
+  const partners = [
+    ...web.spouseLinks.flatMap(({ from, to }) => (
+      from === node ? [to] : to === node ? [from] : []
+    )),
+    ...web.families.flatMap(({ parent, partner }) => (
+      !partner ? [] : parent === node ? [partner] : partner === node ? [parent] : []
+    )),
+    ...(web.rows.find((row) => row.includes(node)) || []).filter((candidate) =>
+      candidate !== node && spouseIds?.has(candidate.person.id)),
+  ];
+  const closest = partners.reduce((best, partner) => (
+    !best || Math.abs(partner.x - node.x) < Math.abs(best.x - node.x) ? partner : best
+  ), null);
+  return closest ? (node.x + closest.x) / 2 : node.x;
+}
+
+function BoundaryArrow({ node, direction, onCenter, x = node.x }) {
   const isUp = direction === "up";
   const personName = fullName(node.person);
   const y = node.y + (isUp ? -1 : 1) * (NODE_HEIGHT / 2 + 18);
@@ -1982,7 +2001,7 @@ function BoundaryArrow({ node, direction, onCenter }) {
   return (
     <g
       className="ancestor-boundary-arrow"
-      transform={`translate(${node.x} ${y})`}
+      transform={`translate(${x} ${y})`}
       role="button"
       tabIndex={0}
       aria-label={`Center chart on ${personName} to see ${isUp ? "earlier ancestors" : "more descendants"}`}
@@ -3580,6 +3599,7 @@ export default function AncestorWeb() {
                         key={`${node.key}.more-descendants`}
                         node={node}
                         direction="down"
+                        x={descendantArrowX(node, web)}
                         onCenter={centerPerson}
                       />
                     ))}

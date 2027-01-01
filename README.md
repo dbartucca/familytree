@@ -9,7 +9,8 @@ at the generation boundaries. Both options are off by default. Co-parents of
 visible children remain visible even when the spouse option is off.
 Siblings appear in birth order around the focus and connect to their recorded
 parents. A down arrow lets you center a sibling who has recorded children;
-those children aren't shown until that sibling is focused.
+those children aren't shown until that sibling is focused. Descendant and
+sibling arrows appear between the person and their nearest visible partner.
 
 Share tree settings using URL parameters, for example
 `?view=tree&id=45&sibs=y&spouses=y&genup=3&gendown=3`. Use `y` or `n` for

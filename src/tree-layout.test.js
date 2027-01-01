@@ -4,9 +4,10 @@ import { createServer } from "vite";
 
 let server;
 let buildWeb;
+let descendantArrowX;
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, appType: "custom" });
-  ({ buildWeb } = await server.ssrLoadModule("/src/ancestor-web.jsx"));
+  ({ buildWeb, descendantArrowX } = await server.ssrLoadModule("/src/ancestor-web.jsx"));
 });
 after(async () => { await server?.close(); });
 
@@ -65,4 +66,48 @@ test("siblings remain visible without parents and indicate hidden children", () 
   assert.ok(row.find((node) => node.person.id === "older").hasMoreDescendants);
   assert.ok(!web.families.some((family) => family.key === "focus.parents"));
   assert.ok(!web.rows.flat().some((node) => node.person.id === "older-child"));
+});
+
+test("descendant arrows sit between connected spouses, or below an unaccompanied person", () => {
+  const { byId, marriages } = fixture();
+  byId.set("child-spouse", { id: "child-spouse" });
+  byId.set("grandchild", { id: "grandchild", father_id: "focus-child", mother_id: "child-spouse" });
+  marriages.push({ husband: "focus-child", wife: "child-spouse" });
+
+  for (const showSpouses of [false, true]) {
+    const web = buildWeb(byId.get("focus"), byId, marriages, 1, 1, true, showSpouses);
+    const node = (id) => web.rows.flat().find((item) => item.person.id === id);
+    for (const [id, spouseId] of [["older", "older-spouse"], ["focus-child", "child-spouse"]]) {
+      const person = node(id);
+      assert.equal(person.hasMoreDescendants, true);
+      assert.equal(descendantArrowX(person, web),
+        showSpouses ? (person.x + node(spouseId).x) / 2 : person.x);
+    }
+    assert.equal(descendantArrowX(node("half"), web), node("half").x);
+  }
+});
+
+test("descendant arrows use the nearest connected partner", () => {
+  const node = { x: 100, person: { id: "person" } };
+  const near = { x: 200, person: { id: "near" } };
+  const far = { x: 400, person: { id: "far" } };
+  const web = {
+    spouseLinks: [{ from: node, to: far }, { from: near, to: node }],
+    families: [],
+    rows: [[node, near, far]],
+    spousesByPerson: new Map(),
+  };
+  assert.equal(descendantArrowX(node, web), 150);
+  assert.equal(descendantArrowX(node, {
+    spouseLinks: [],
+    families: [{ parent: node, partner: near }],
+    rows: [[node, near]],
+    spousesByPerson: new Map(),
+  }), 150);
+  assert.equal(descendantArrowX(node, {
+    spouseLinks: [],
+    families: [],
+    rows: [[node, near]],
+    spousesByPerson: new Map([["person", new Set(["near"])]]),
+  }), 150);
 });
