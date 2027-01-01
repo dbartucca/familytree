@@ -706,7 +706,7 @@ id,first_name,middle_name,last_name,married_name,suffix,birth_year,birth_month,b
 706,BERNARD,,SAXONY,,,995,,,,,,,M,1059,6,29,,DUKE,,https://en.wikipedia.org/wiki/Bernard_II%2C_Duke_of_Saxony,4
 707,GERBERGA,,GLEIBERG,SCHWEINFURT,,970,,,,709,710,,F,1036,,,,,,https://en.wikipedia.org/wiki/Gerberga_of_Gleiberg,5
 708,HENRY,,SCHWEINFURT,,,970,,,,,,,M,1017,9,18,,MARGRAVE,,https://en.wikipedia.org/wiki/Henry_of_Schweinfurt,5
-709,IRMTRUD,,AV ALGAU,WETTERAU,,957,,,,711,712,,F,1020,,,,,,,
+709,IRMTRUD,,AV ALGAU,WETTERAU,,957,,,,,710,,F,1020,,,,,,,
 710,HERBERT,,WETTERAU,,,930,,,,,,,M,992,,,,,,https://en.wikipedia.org/wiki/Herbert_of_Wetterau,5
 711,DOMENICO,,FRUCI,,,1895,12,7,11,714,713,,M,,,,194,,US Army WWI,,
 712,ANNA,,GIORDANO,FRUCI,,1897,,,11,,,,F,,,,194,,,,
