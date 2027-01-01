@@ -11,8 +11,8 @@ export function censusYear(path) {
   return path.match(/(?:^|\/)\d+(?:_\d+)*-census-(\d{4})\.pdf$/i)?.[1] || null;
 }
 
-export function isSharedPhoto(path) {
-  return /(?:^|\/)\d+(?:_\d+)+\.(?:jpe?g|png|gif|webp)$/i.test(path);
+export function isPortrait(path, id) {
+  return path.replace(/\.(?:jpe?g|png|webp)$/i, "") === `photos/${id}`;
 }
 
 export function indexPhotoFiles(files) {

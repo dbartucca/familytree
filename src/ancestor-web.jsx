@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Menu,
 import PdfPreview from "./pdf-preview.jsx";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
-import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isSharedPhoto } from "./mosaic.js";
+import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isPortrait } from "./mosaic.js";
 import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 import { buildSurnameRiver } from "./surname-river.js";
 import { HISTORICAL_EVENTS, anniversaryEvents, namePatterns, peopleDuringYear } from "./family-discoveries.js";
@@ -1242,7 +1242,7 @@ function MosaicPerson({ person, onOpen, onOpenArtifact, isFocus, focusRef, hideN
   }
   // In Storybook a lone photo is already the chapter portrait. The empty section
   // stays so Wikipedia artifacts still load when it scrolls into view.
-  if (hideName && (loading || (files.length + artifacts.length <= 1 && !files.some((path) => /\.pdf$/i.test(path) || isSharedPhoto(path))))) {
+  if (hideName && (loading || (files.length + artifacts.length <= 1 && files.every((path) => isPortrait(path, person.id))))) {
     return <section className="mosaic-person" ref={sectionRef} />;
   }
   return (
@@ -2450,7 +2450,7 @@ function PersonDetailsPanel({ person, peopleById, marriages, onClose, onCenter, 
   const photo = usePersonPhoto(person);
   const localFiles = mosaicFilesByPerson.get(person.id) || [];
   const hasWikipedia = Boolean(String(person.wikipedia || "").trim());
-  const hasArtifactSection = hasWikipedia || localFiles.length > 1 || localFiles.some((path) => isSharedPhoto(path) || censusYear(path));
+  const hasArtifactSection = hasWikipedia || localFiles.length > 1 || localFiles.some((path) => !isPortrait(path, person.id));
   const centerName = cleanName(person.first_name?.trim())
     || cleanName(person.last_name?.trim())
     || cleanName(person.married_name?.trim())

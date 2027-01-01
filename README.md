@@ -26,8 +26,9 @@ as `10_20_300.jpg`. It appears for each person in their artifacts and Gallery,
 but only once in Collage. Census records use `<id>-census-<year>.pdf` for one
 person or underscore-separated IDs for multiple people, for example
 `50_66_101-census-1926.pdf`. These also appear for each person and only once
-in Collage. Person cards show an Artifacts tab for multiple local files, and
-combine local files with Wikipedia artifacts when a Wikipedia article is linked.
+in Collage. Person cards show an Artifacts tab for multiple local files or any
+file other than the main portrait (such as a lone obituary), and combine local
+files with Wikipedia artifacts when a Wikipedia article is linked.
 The gallery is ordered by birth date (unknown dates last); use **Jump to [name]**
 to go directly to the focused person's artifacts or their place in the gallery.
 Switch between the captioned **Gallery** and a caption-free **Collage**; items
