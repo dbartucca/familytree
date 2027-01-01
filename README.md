@@ -7,6 +7,9 @@ person. **Show siblings** adds the focused person's siblings; **Show spouses**
 adds recorded spouses and co-parents of people already in the tree, including
 at the generation boundaries. Both options are off by default. Co-parents of
 visible children remain visible even when the spouse option is off.
+Siblings appear in birth order around the focus and connect to their recorded
+parents. A down arrow lets you center a sibling who has recorded children;
+those children aren't shown until that sibling is focused.
 
 Share tree settings using URL parameters, for example
 `?view=tree&id=45&sibs=y&spouses=y&genup=3&gendown=3`. Use `y` or `n` for

@@ -250,7 +250,7 @@ function availableGenerations(root, limit, getRelatives) {
   return depth;
 }
 
-function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, showSiblings, showSpouses) {
+export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, showSiblings, showSpouses) {
   const links = [];
   const families = [];
   const spouseLinks = [];
@@ -555,6 +555,7 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
     addChildren(root, 0, 0, String(root.id), new Set([root.id]), rootNode);
   }
 
+  let siblingNodes = [];
   if (showSiblings) {
     const siblingIds = new Set(
       [root.father_id, root.mother_id]
@@ -566,24 +567,31 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
       .map((id) => peopleById.get(id))
       .filter(Boolean)
       .sort(birthOrder);
-    const occupiedRootOffset = Math.max(
-      0,
-      ...rows[aboveGenerations].map((node) => Math.abs(node.x / COLUMN_GAP)),
-    );
-    siblings.forEach((person, index) => {
-      const offset = -(occupiedRootOffset + siblings.length - index);
-      rows[aboveGenerations].push({
+    const rootRow = rows[aboveGenerations];
+    let left = Math.min(...rootRow.map((node) => node.x / COLUMN_GAP));
+    let right = Math.max(...rootRow.map((node) => node.x / COLUMN_GAP));
+    const older = siblings.filter((person) => birthOrder(person, root) < 0);
+    const younger = siblings.filter((person) => birthOrder(person, root) >= 0);
+    const siblingOffsets = new Map();
+    [...older].reverse().forEach((person) => siblingOffsets.set(person.id, --left));
+    younger.forEach((person) => siblingOffsets.set(person.id, ++right));
+    siblingNodes = siblings.map((person) => {
+      const offset = siblingOffsets.get(person.id);
+      const node = {
         key: `sibling.${person.id}`,
         person,
         depth: 0,
-        slot: index,
+        slot: offset,
         kind: "sibling",
         path: `sibling.${person.id}`,
         side: "sibling",
+        hasMoreDescendants: (childrenByParent.get(person.id) || []).some((child) => child.id !== person.id),
         x: offset * COLUMN_GAP,
         y: rootNode.y,
-      });
+      };
+      rootRow.push(node);
       maxOffset = Math.max(maxOffset, Math.abs(offset));
+      return node;
     });
   }
 
@@ -629,6 +637,38 @@ function buildWeb(root, peopleById, marriages, selectedAbove, selectedBelow, sho
           spouseLinks.push({ key: spouse.key, from: node, to: spouse });
         }
       }
+    }
+    maxOffset = Math.max(maxOffset, ...rows.flat().map((node) => Math.abs(node.x / COLUMN_GAP)));
+  }
+
+  if (showSiblings && siblingNodes.length) {
+    // Keep the focus anchored after inserting spouses to the left of it.
+    const rootShift = rootNode.x;
+    rows[aboveGenerations].forEach((node) => { node.x -= rootShift; });
+    const parentLinks = links.filter((link) => link.to === rootNode);
+    const parents = parentLinks.map((link) => link.from);
+    if (parents.length) {
+      const parentCenter = parents.reduce((sum, parent) => sum + parent.x, 0) / parents.length;
+      rows[aboveGenerations - 1].forEach((node) => { node.x -= parentCenter; });
+      links.splice(0, links.length, ...links.filter((link) => link.to !== rootNode));
+      const fullSiblings = siblingNodes.filter((node) => parents.every((parent) =>
+        node.person.father_id === parent.person.id || node.person.mother_id === parent.person.id));
+      families.push({
+        key: `${rootNode.key}.parents`,
+        parent: parents[0],
+        partner: parents[1] || null,
+        children: [rootNode, ...fullSiblings],
+      });
+      siblingNodes.filter((node) => !fullSiblings.includes(node)).forEach((node) => {
+        const sharedParent = parents.find((parent) =>
+          node.person.father_id === parent.person.id || node.person.mother_id === parent.person.id);
+        if (sharedParent) families.push({
+          key: `${node.key}.parent`,
+          parent: sharedParent,
+          partner: null,
+          children: [node],
+        });
+      });
     }
     maxOffset = Math.max(maxOffset, ...rows.flat().map((node) => Math.abs(node.x / COLUMN_GAP)));
   }
