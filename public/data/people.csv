@@ -218,7 +218,7 @@ id,first_name,middle_name,last_name,married_name,suffix,birth_year,birth_month,b
 218,MARY,,,HOPKINS,,,,,,,,,F,1763,10,4,,,,,
 219,WILLIAM,,HOPKINS,,,1715,,,,,220,,M,1761,,,,,,,
 220,SOLOMAN,,HOPKINS,,,,,,,,,,M,1761,11,11,,,,,
-221,LUCY,,DAY,SOMES,,1722,10,15,,236,267,,F,1746,,,,,,,
+221,LUCY,,DAY,SOMES,,1722,10,15,,235,236,,F,1746,,,,,,,
 222,MORRIS,,SOMES,,II,1718,,,45,,223,,M,1746,,,139,,,,
 223,MORRIS,,SOMES,,,1692,,,45,224,225,,M,,,,,,,,
 224,JANE,,STAINWOOD,SOMES,,1653,5,14,,226,227,,F,1696,10,30,,,,,
