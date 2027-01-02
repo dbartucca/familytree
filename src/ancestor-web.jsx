@@ -461,8 +461,21 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
   function getSubtreeWidth(person, depth, pathIds) {
     const childFamilies = getFamilyLayouts(person, depth, pathIds);
     if (!childFamilies.length) return 1;
-    return childFamilies.reduce((sum, family) => sum + family.width, 0)
+    const totalWidth = childFamilies.reduce((sum, family) => sum + family.width, 0)
       + Math.max(0, childFamilies.length - 1) * 2;
+    let cursor = -totalWidth / 2;
+    let extent = 0.5;
+    for (const family of childFamilies) {
+      const center = childFamilies.length === 1
+        ? (family.partnerId ? 0.5 : 0)
+        : cursor + family.leftExtent;
+      cursor += family.width + 2;
+      extent = Math.max(extent, family.leftExtent - center, family.rightExtent + center);
+      if (family.partnerId && peopleById.has(family.partnerId)) {
+        extent = Math.max(extent, Math.abs(2 * center) + 0.5);
+      }
+    }
+    return extent * 2;
   }
 
   function addDescendants(person, depth, offset, path, pathIds, family) {

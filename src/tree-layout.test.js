@@ -111,3 +111,64 @@ test("descendant arrows use the nearest connected partner", () => {
     spousesByPerson: new Map([["person", new Set(["near"])]]),
   }), 150);
 });
+
+test("descendant branches reserve space for partners and all generations", () => {
+  const people = [
+    { id: "root" }, { id: "root-partner" },
+    { id: "a", father_id: "root", mother_id: "root-partner", birth_year: "1950" },
+    { id: "b", father_id: "root", mother_id: "root-partner", birth_year: "1951" },
+    { id: "ap" }, { id: "bp" }, { id: "a1p" }, { id: "b1p" },
+    { id: "a1", father_id: "a", mother_id: "ap", birth_year: "1970" },
+    { id: "a2", father_id: "a", mother_id: "ap", birth_year: "1971" },
+    { id: "b1", father_id: "b", mother_id: "bp", birth_year: "1972" },
+    { id: "b2", father_id: "b", mother_id: "bp", birth_year: "1973" },
+    { id: "a11", father_id: "a1", mother_id: "a1p" },
+    { id: "a21", father_id: "a2" },
+    { id: "b11", father_id: "b1", mother_id: "b1p" },
+    { id: "b21", father_id: "b2" },
+  ];
+  const byId = new Map(people.map((person) => [person.id, person]));
+  for (const showSpouses of [false, true]) {
+    const web = buildWeb(byId.get("root"), byId, [], 0, 3, false, showSpouses);
+    for (const row of web.rows) {
+      const sorted = row.slice().sort((a, b) => a.x - b.x);
+      for (let i = 1; i < sorted.length; i += 1) {
+        assert.ok(sorted[i].x - sorted[i - 1].x >= 154,
+          `${sorted[i - 1].person.id} overlaps ${sorted[i].person.id}`);
+      }
+    }
+  }
+});
+
+test("separate families in adjacent branches do not overlap", () => {
+  const people = [{ id: "0" }];
+  const addChildren = (parent, partner, count, shared) => {
+    if (shared.length) people.push({ id: partner });
+    for (let i = 0; i < count; i += 1) {
+      people.push({
+        id: `${parent}-${i}`, father_id: parent, birth_year: String(1900 + i),
+        mother_id: shared.includes(i) ? partner : "",
+      });
+    }
+  };
+  addChildren("0", "p0", 3, [0, 2]);
+  addChildren("0-0", "p1", 1, [0]);
+  addChildren("0-1", "p2", 3, [0, 2]);
+  addChildren("0-2", "p3", 3, [0, 2]);
+  addChildren("0-0-0", "p4", 1, [0]);
+  addChildren("0-1-0", "p5", 3, [0, 2]);
+  addChildren("0-1-1", "p6", 1, [0]);
+  addChildren("0-1-2", "p7", 2, [0]);
+  for (const id of ["0-2-0", "0-2-1", "0-2-2"]) addChildren(id, "", 1, []);
+  const byId = new Map(people.map((person) => [person.id, person]));
+  for (const showSpouses of [false, true]) {
+    const web = buildWeb(byId.get("0"), byId, [], 0, 3, false, showSpouses);
+    for (const row of web.rows) {
+      const sorted = row.slice().sort((a, b) => a.x - b.x);
+      for (let i = 1; i < sorted.length; i += 1) {
+        assert.ok(sorted[i].x - sorted[i - 1].x >= 154,
+          `${sorted[i - 1].person.id} overlaps ${sorted[i].person.id}`);
+      }
+    }
+  }
+});
