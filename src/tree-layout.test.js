@@ -172,3 +172,46 @@ test("separate families in adjacent branches do not overlap", () => {
     }
   }
 });
+
+test("spouse insertion keeps great-grandchildren centered beneath their parents", () => {
+  const people = [
+    { id: "root" }, { id: "root-spouse" },
+    { id: "a", father_id: "root", mother_id: "root-spouse", birth_year: "1950" },
+    { id: "b", father_id: "root", mother_id: "root-spouse", birth_year: "1951" },
+    { id: "a-spouse" }, { id: "b-spouse" },
+    { id: "a1", father_id: "a", mother_id: "a-spouse" },
+    { id: "b1", father_id: "b", mother_id: "b-spouse" },
+    { id: "a1-spouse" }, { id: "b1-spouse" },
+    { id: "a11", father_id: "a1", mother_id: "a1-spouse", birth_year: "2000" },
+    { id: "a12", father_id: "a1", mother_id: "a1-spouse", birth_year: "2001" },
+    { id: "b11", father_id: "b1", mother_id: "b1-spouse", birth_year: "2000" },
+    { id: "b12", father_id: "b1", mother_id: "b1-spouse", birth_year: "2001" },
+    { id: "a11-spouse" }, { id: "a12-spouse" },
+  ];
+  const marriages = [
+    { husband: "a11", wife: "a11-spouse" },
+    { husband: "a12", wife: "a12-spouse" },
+  ];
+  const byId = new Map(people.map((person) => [person.id, person]));
+  for (const showSpouses of [false, true]) {
+    const web = buildWeb(byId.get("root"), byId, marriages, 0, 3, true, showSpouses);
+    for (const id of ["a1", "b1"]) {
+      const family = web.families.find((item) => item.parent.person.id === id);
+      assert.equal((family.children[0].x + family.children[1].x) / 2,
+        (family.parent.x + family.partner.x) / 2);
+    }
+    for (const row of web.rows) {
+      const ordered = row.slice().sort((a, b) => a.x - b.x);
+      for (let i = 1; i < ordered.length; i += 1) {
+        assert.ok(ordered[i].x - ordered[i - 1].x >= 154);
+      }
+    }
+  }
+});
+
+test("recentering a focused person with siblings keeps their children below the couple", () => {
+  const { byId, marriages } = fixture();
+  const web = buildWeb(byId.get("focus"), byId, marriages, 1, 1, true, true);
+  const family = web.families.find((item) => item.parent.person.id === "focus");
+  assert.equal(family.children[0].x, (family.parent.x + family.partner.x) / 2);
+});

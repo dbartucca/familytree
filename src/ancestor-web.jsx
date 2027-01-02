@@ -263,6 +263,20 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
     }
   }
   childrenByParent.forEach((children) => children.sort(birthOrder));
+  const spousesByPerson = new Map();
+  function addSpouses(first, second) {
+    if (!first || !second || first === second || !peopleById.has(first) || !peopleById.has(second)) return;
+    if (!spousesByPerson.has(first)) spousesByPerson.set(first, new Set());
+    spousesByPerson.get(first).add(second);
+  }
+  marriages.forEach(({ husband, wife }) => {
+    addSpouses(husband, wife);
+    addSpouses(wife, husband);
+  });
+  for (const person of peopleById.values()) {
+    addSpouses(person.father_id, person.mother_id);
+    addSpouses(person.mother_id, person.father_id);
+  }
   // Ignore selected generations that have nobody in them, so the view doesn't zoom out to empty space.
   const aboveGenerations = availableGenerations(root, selectedAbove, (person) => (
     [peopleById.get(person.father_id), peopleById.get(person.mother_id)]
@@ -460,11 +474,12 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
 
   function getSubtreeWidth(person, depth, pathIds) {
     const childFamilies = getFamilyLayouts(person, depth, pathIds);
-    if (!childFamilies.length) return 1;
+    const spouseExtent = showSpouses ? (spousesByPerson.get(person.id)?.size || 0) : 0;
+    if (!childFamilies.length) return 1 + spouseExtent * 2;
     const totalWidth = childFamilies.reduce((sum, family) => sum + family.width, 0)
       + Math.max(0, childFamilies.length - 1) * 2;
     let cursor = -totalWidth / 2;
-    let extent = 0.5;
+    let extent = 0.5 + spouseExtent;
     for (const family of childFamilies) {
       const center = childFamilies.length === 1
         ? (family.partnerId ? 0.5 : 0)
@@ -608,33 +623,18 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
     });
   }
 
-  const spousesByPerson = new Map();
-  function addSpouses(first, second) {
-    if (!first || !second || first === second || !peopleById.has(first) || !peopleById.has(second)) return;
-    if (!spousesByPerson.has(first)) spousesByPerson.set(first, new Set());
-    spousesByPerson.get(first).add(second);
-  }
-  marriages.forEach(({ husband, wife }) => {
-    addSpouses(husband, wife);
-    addSpouses(wife, husband);
-  });
-  for (const person of peopleById.values()) {
-    addSpouses(person.father_id, person.mother_id);
-    addSpouses(person.mother_id, person.father_id);
-  }
-
   if (showSpouses) {
+    const originalX = new Map(rows.flat().map((node) => [node, node.x]));
     for (const row of rows) {
       const visibleIds = new Set(row.map((node) => node.person.id));
       const ordered = [...row].sort((a, b) => a.x - b.x);
-      let shift = 0;
+      let rightmost = -Infinity;
       for (const node of ordered) {
-        node.x += shift;
+        node.x = Math.max(node.x, rightmost + COLUMN_GAP);
         let spouseCount = 0;
         for (const spouseId of spousesByPerson.get(node.person.id) || []) {
           if (visibleIds.has(spouseId)) continue;
           visibleIds.add(spouseId);
-          shift += COLUMN_GAP;
           spouseCount += 1;
           const spouse = {
             key: `${node.key}.spouse.${spouseId}`,
@@ -649,6 +649,17 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
           row.push(spouse);
           spouseLinks.push({ key: spouse.key, from: node, to: spouse });
         }
+        rightmost = node.x + spouseCount * COLUMN_GAP;
+      }
+      for (const family of families) {
+        if (!row.includes(family.parent)) continue;
+        const oldCenter = family.partner
+          ? (originalX.get(family.parent) + originalX.get(family.partner)) / 2
+          : originalX.get(family.parent);
+        const newCenter = family.partner
+          ? (family.parent.x + family.partner.x) / 2
+          : family.parent.x;
+        family.children.forEach((child) => { child.x += newCenter - oldCenter; });
       }
     }
     maxOffset = Math.max(maxOffset, ...rows.flat().map((node) => Math.abs(node.x / COLUMN_GAP)));
@@ -658,6 +669,7 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
     // Keep the focus anchored after inserting spouses to the left of it.
     const rootShift = rootNode.x;
     rows[aboveGenerations].forEach((node) => { node.x -= rootShift; });
+    rows.slice(aboveGenerations + 1).flat().forEach((node) => { node.x -= rootShift; });
     const parentLinks = links.filter((link) => link.to === rootNode);
     const parents = parentLinks.map((link) => link.from);
     if (parents.length) {
