@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
-import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isPortrait, photoPersonIds } from "./mosaic.js";
+import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isPortrait, photoPersonIds, portraitCandidates } from "./mosaic.js";
 
 test("indexes single and shared census records while preserving other PDF names", () => {
   assert.deepEqual(photoPersonIds("50_66_101-census-1926.pdf"), ["50", "66", "101"]);
@@ -47,6 +47,29 @@ test("collage shows shared files once, assigned to the first included person", (
   assert.deepEqual(result.get("20"), ["photos/20.jpg"]);
   assert.deepEqual(result.get("10"), []);
   assert.deepEqual(collageFilesByPerson([{ id: "20" }], byPerson).get("20"), ["photos/10_20_300.jpg", "photos/20.jpg"]);
+});
+
+test("numbered individual and group photos index every person and appear once in collage", () => {
+  const paths = ["photos/6-1.jpg", "photos/6-2.png", "photos/6_10-1.webp", "photos/6_10-2.JPG"];
+  const byPerson = indexPhotoFiles(paths.map((path) => ({ path, ids: photoPersonIds(path.split("/").pop()) })));
+  assert.deepEqual(byPerson.get("6"), paths);
+  assert.deepEqual(byPerson.get("10"), paths.slice(2));
+  assert.deepEqual([...collageFilesByPerson([{ id: "6" }, { id: "10" }], byPerson).values()].flat(), paths);
+  assert.deepEqual(photoPersonIds("6_10-obituary.jpg"), ["6"]);
+});
+
+test("portrait candidates prefer individual photos, then unnumbered and numbered group photos", () => {
+  const paths = [
+    "photos/6-obituary.jpg", "photos/6-1.jpg", "photos/6_10-2.jpg",
+    "photos/6_10-1.JPG", "photos/6_10.webp", "photos/6.PNG", "photos/6.jpg",
+    "data/photos/6_10-3.gif", "photos/10_16.jpg", "photos/6_10-census-1926.pdf",
+  ];
+  assert.deepEqual(portraitCandidates("6", paths), [
+    "photos/6.jpg", "photos/6.PNG", "photos/6_10.webp", "photos/6_10-1.JPG",
+    "photos/6_10-2.jpg", "data/photos/6_10-3.gif",
+  ]);
+  assert.deepEqual(portraitCandidates("10", ["photos/6_10-1.JPG"]), ["photos/6_10-1.JPG"]);
+  assert.deepEqual(portraitCandidates("6", ["photos/6-obituary.jpg", "photos/6-1.jpg"]), []);
 });
 
 test("includes ancestors, descendants, siblings and cousins, but not unrelated spouses", () => {

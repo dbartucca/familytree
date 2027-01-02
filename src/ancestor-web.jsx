@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Baby, ChevronDown, Cross, Menu,
 import PdfPreview from "./pdf-preview.jsx";
 import "./ancestor-web.css";
 import { fetchWikipediaArtifacts, fetchWikipediaFullArticle, fetchWikipediaPhoto, fetchWikipediaSummary, getWikipediaPage } from "./wikipedia.js";
-import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isPortrait } from "./mosaic.js";
+import { censusYear, collageFilesByPerson, collectBloodRelatives, collectWikipediaRelatives, indexPhotoFiles, isPortrait, portraitCandidates } from "./mosaic.js";
 import { buildStoryParts, filterStoryGenerations, groupArticleSections, storyRelationship } from "./storybook.js";
 import { buildSurnameRiver } from "./surname-river.js";
 import { HISTORICAL_EVENTS, anniversaryEvents, namePatterns, peopleDuringYear } from "./family-discoveries.js";
@@ -12,7 +12,6 @@ import { GENERATION_OPTIONS, readTreeSettings, writeTreeSettings } from "./tree-
 import photoFiles from "virtual:family-photos";
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
-const PHOTOS_BASE = `${import.meta.env.BASE_URL}photos/`;
 const DATA_VERSION = import.meta.env.VITE_DATA_VERSION || Date.now().toString(36);
 const NODE_WIDTH = 154;
 const NODE_HEIGHT = 84;
@@ -1190,39 +1189,43 @@ function fanSectorPath(cx, cy, innerRadius, outerRadius, startAngle, endAngle) {
   ].join(" ");
 }
 
-// Local photos (jpg, png, jpeg, then webp) win; otherwise Wikipedia supplies one.
+const mosaicFilesByPerson = indexPhotoFiles(photoFiles);
+
 function usePersonPhoto(person) {
   const link = String(person.wikipedia || "").trim();
-  const initial = { personId: person.id, source: "jpg", wikipedia: null };
+  const candidates = portraitCandidates(person.id, mosaicFilesByPerson.get(person.id) || []);
+  const initial = { personId: person.id, index: 0, wikipedia: null, finished: false };
   const [state, setState] = useState(initial);
   const current = state.personId === person.id ? state : initial;
+  const localPath = candidates[current.index];
 
   useEffect(() => {
-    if (current.source !== "wikipedia" || current.wikipedia) return undefined;
+    if (localPath || !link || current.finished) return undefined;
     let active = true;
     const finish = (image) => {
-      if (active) setState({ personId: person.id, source: image ? "wikipedia" : "none", wikipedia: image });
+      if (active) setState({ personId: person.id, index: current.index, wikipedia: image, finished: true });
     };
     Promise.resolve()
       .then(() => fetchWikipediaPhoto(link))
       .then(finish, () => finish(null));
     return () => { active = false; };
-  }, [person.id, link, current.source, current.wikipedia]);
+  }, [person.id, link, localPath, current.index, current.finished]);
 
-  const localUrl = `${PHOTOS_BASE}${encodeURIComponent(String(person.id))}.${current.source}`;
-  const url = current.source === "jpg" || current.source === "png" || current.source === "jpeg" || current.source === "webp"
-    ? localUrl
+  const url = localPath
+    ? `${import.meta.env.BASE_URL}${localPath.split("/").map(encodeURIComponent).join("/")}`
     : current.wikipedia?.src || "";
 
   function onError() {
-    const next = current.source === "jpg" ? "png" : current.source === "png" ? "jpeg" : current.source === "jpeg" ? "webp" : current.source === "webp" && link ? "wikipedia" : "none";
-    setState({ personId: person.id, source: next, wikipedia: null });
+    setState({
+      personId: person.id,
+      index: localPath ? current.index + 1 : current.index,
+      wikipedia: null,
+      finished: !localPath,
+    });
   }
 
   return { url, pageUrl: current.wikipedia?.pageUrl || "", onError };
 }
-
-const mosaicFilesByPerson = indexPhotoFiles(photoFiles);
 
 function ArtifactViewer({ artifact, onClose }) {
   const dialogRef = useRef(null);

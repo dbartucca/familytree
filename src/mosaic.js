@@ -1,7 +1,7 @@
 export function photoPersonIds(name) {
   const census = name.match(/^(\d+(?:_\d+)*)-census-\d{4}\.pdf$/i);
   if (census) return [...new Set(census[1].split("_"))];
-  const match = name.match(/^(\d+(?:_\d+)*)\.(?:jpe?g|png|gif|webp)$/i);
+  const match = name.match(/^(\d+(?:_\d+)*)(?:-\d+)?\.(?:jpe?g|png|gif|webp)$/i);
   if (match) return [...new Set(match[1].split("_"))];
   const individual = name.match(/^(\d+)(?:[-_ ].*)?\.(?:jpe?g|png|gif|webp|pdf)$/i);
   return individual ? [individual[1]] : [];
@@ -12,7 +12,28 @@ export function censusYear(path) {
 }
 
 export function isPortrait(path, id) {
-  return path.replace(/\.(?:jpe?g|png|webp)$/i, "") === `photos/${id}`;
+  return /^(?:photos|data\/photos)\//.test(path)
+    && path.split("/").pop().replace(/\.(?:jpe?g|png|gif|webp)$/i, "") === String(id);
+}
+
+export function portraitCandidates(id, files) {
+  const priority = { jpg: 0, png: 1, jpeg: 2, webp: 3, gif: 4 };
+  return files.filter((path) => {
+    if (isPortrait(path, id)) return true;
+    const name = path.split("/").pop();
+    return /^\d+(?:_\d+)+(?:-\d+)?\.(?:jpe?g|png|gif|webp)$/i.test(name)
+      && photoPersonIds(name).includes(String(id));
+  }).sort((a, b) => {
+    const individual = Number(isPortrait(b, id)) - Number(isPortrait(a, id));
+    if (individual) return individual;
+    const aName = a.split("/").pop();
+    const bName = b.split("/").pop();
+    const aNumber = Number(aName.match(/-(\d+)\./)?.[1] || 0);
+    const bNumber = Number(bName.match(/-(\d+)\./)?.[1] || 0);
+    return aNumber - bNumber
+      || priority[aName.split(".").pop().toLowerCase()] - priority[bName.split(".").pop().toLowerCase()]
+      || a.localeCompare(b);
+  });
 }
 
 export function indexPhotoFiles(files) {

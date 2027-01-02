@@ -30,8 +30,12 @@ select a name for details, or open an item for a larger view and its source. Loc
 `public/photos/` or `public/data/photos/` are associated with a person by ID
 (for example `300.jpg`, `300.jpeg`, `300_family.png`, or `300-record.pdf`); Wikipedia
 artifacts are loaded as you browse.
-For person portraits, `public/photos/<id>.jpg`, `<id>.png`, `<id>.jpeg`, and `<id>.webp`
-are tried in that order before falling back to Wikipedia.
+For person portraits, an individual photo named `<id>.<extension>` takes
+precedence. If none is available, a group photo containing the ID is used,
+followed by Wikipedia. Additional individual photos use numbers, such as
+`6-1.jpg` and `6-2.jpg`; additional group photos use the same convention,
+such as `6_10-1.jpg`. Numbered group photos appear for each person and only
+once in Collage. Obituaries are never used as portraits.
 Name an obituary `<id>-obituary.pdf` to include it with a person's family
 artifacts. For a photo of multiple people, use underscore-separated IDs, such
 as `10_20_300.jpg`. It appears for each person in their artifacts and Gallery,
