@@ -285,6 +285,11 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
   const rows = Array.from({ length: aboveGenerations + belowGenerations + 1 }, () => []);
   let maxOffset = 0;
 
+  function hasRecordedParent(person) {
+    return [person.father_id, person.mother_id].some((id) =>
+      id && id !== person.id && peopleById.has(id));
+  }
+
   function addAncestor(person, depth, slot, path, pathIds, childNode = null, side = null) {
     const offset = slot - (2 ** depth - 1) / 2;
     const node = {
@@ -541,6 +546,7 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
           kind: "co-parent",
           path: `${path}.partner.${partner.id}`,
           side: parentNode.person.id === root.id ? partnerLabel(partner, root.id, "co-parent") : null,
+          hasMoreAncestors: hasRecordedParent(partner),
           x: partnerOffset * COLUMN_GAP,
           y: parentNode.y,
         };
@@ -643,6 +649,7 @@ export function buildWeb(root, peopleById, marriages, selectedAbove, selectedBel
             kind: "co-parent",
             path: `${node.path}.spouse.${spouseId}`,
             side: node.person.id === root.id ? partnerLabel(peopleById.get(spouseId), root.id, "co-parent") : null,
+            hasMoreAncestors: hasRecordedParent(peopleById.get(spouseId)),
             x: node.x + spouseCount * COLUMN_GAP,
             y: node.y,
           };

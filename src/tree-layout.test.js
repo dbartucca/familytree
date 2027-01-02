@@ -68,6 +68,34 @@ test("siblings remain visible without parents and indicate hidden children", () 
   assert.ok(!web.rows.flat().some((node) => node.person.id === "older-child"));
 });
 
+test("visible partners show an ancestor arrow only when a parent is recorded", () => {
+  const people = [
+    { id: "root", father_id: "ancestor" }, { id: "ancestor" },
+    { id: "ancestor-spouse", father_id: "partner-parent" },
+    { id: "root-partner", father_id: "partner-parent" },
+    { id: "partner-parent" }, { id: "child", father_id: "root", mother_id: "root-partner" },
+    { id: "child-partner", mother_id: "partner-parent" },
+    { id: "grandchild", father_id: "child", mother_id: "child-partner" },
+    { id: "extra-partner", father_id: "missing" },
+  ];
+  const marriages = [
+    { husband: "root", wife: "extra-partner" },
+    { husband: "ancestor", wife: "ancestor-spouse" },
+  ];
+  const byId = new Map(people.map((person) => [person.id, person]));
+  for (const showSpouses of [false, true]) {
+    const web = buildWeb(byId.get("root"), byId, marriages, 3, 2, false, showSpouses);
+    const nodes = web.rows.flat();
+    assert.equal(nodes.find((node) => node.person.id === "root-partner").hasMoreAncestors, true);
+    assert.equal(nodes.find((node) => node.person.id === "child-partner").hasMoreAncestors, true);
+    if (showSpouses) {
+      assert.equal(nodes.find((node) => node.person.id === "extra-partner").hasMoreAncestors, false);
+      assert.equal(nodes.find((node) => node.person.id === "ancestor-spouse").hasMoreAncestors, true);
+    }
+    assert.equal(nodes.find((node) => node.person.id === "root").hasMoreAncestors, false);
+  }
+});
+
 test("descendant arrows sit between connected spouses, or below an unaccompanied person", () => {
   const { byId, marriages } = fixture();
   byId.set("child-spouse", { id: "child-spouse" });

@@ -11,6 +11,8 @@ Siblings appear in birth order around the focus and connect to their recorded
 parents. A down arrow lets you center a sibling who has recorded children;
 those children aren't shown until that sibling is focused. Descendant and
 sibling arrows appear between the person and their nearest visible partner.
+An up arrow above a visible partner indicates recorded parents outside the
+current tree; select it to center the chart on that person.
 
 Share tree settings using URL parameters, for example
 `?view=tree&id=45&sibs=y&spouses=y&genup=3&gendown=3`. Use `y` or `n` for
