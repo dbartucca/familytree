@@ -310,3 +310,7 @@ location_id,country,state,county,town,village,alternative,details,latitude,longi
 310,GB,England,Kent,Dover,West Cliffe,,,,
 311,GB,England,Huntingdonshire,Huntingdon,,,,,
 312,US,New York,New York,,,,,,
+313,US,West Virginia,McDowell,,,,,,
+314,US,Tennessee,Johnson City,,,,,,
+315,US,Massachusetts,Quincy,,,,,,
+316,US,Massachusetts,Concord,,,,Emerson Hospital,,
